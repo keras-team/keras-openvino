@@ -25,6 +25,7 @@ from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import align_operand_types as _align_operand_types
 from keras_openvino.src.utils import ov_abs
 from keras_openvino.src.utils import ov_to_keras_type
+from keras_openvino.src.utils import promote_to_float
 
 
 def _promote_binary_op_types(x1, x2):
@@ -4130,7 +4131,7 @@ def real(x):
 
 
 def reciprocal(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     one_constant = ov_opset.constant(1, dtype=x.get_element_type()).output(0)
     x = ov_opset.divide(one_constant, x).output(0)
     return OpenVINOKerasTensor(x)

@@ -31,7 +31,7 @@ def relu6(x):
 
 
 def celu(x, alpha=1.0):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     const_zero = get_ov_output(0.0, x.get_element_type())
     const_alpha = get_ov_output(alpha, x.get_element_type())
     const_one = get_ov_output(1.0, x.get_element_type())
@@ -58,7 +58,7 @@ def tanh(x):
 
 
 def tanh_shrink(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     return OpenVINOKerasTensor(ov_opset.subtract(x, ov_opset.tanh(x)).output(0))
 
 
@@ -91,7 +91,7 @@ def hard_shrink(x, threshold=0.5):
 
 
 def softplus(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     return OpenVINOKerasTensor(ov_opset.softplus(x).output(0))
 
 
@@ -101,13 +101,13 @@ def softsign(x):
 
 
 def silu(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     beta = get_ov_output(1.0, x.get_element_type())
     return OpenVINOKerasTensor(ov_opset.swish(x, beta=beta).output(0))
 
 
 def log_sigmoid(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     neg_x = ov_opset.negative(x)
     return OpenVINOKerasTensor(
         ov_opset.negative(ov_opset.softplus(neg_x)).output(0)
@@ -158,7 +158,7 @@ def hard_silu(x):
 
 
 def elu(x, alpha=1.0):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     return OpenVINOKerasTensor(ov_opset.elu(x, alpha).output(0))
 
 
@@ -172,7 +172,7 @@ def selu(x):
 
 
 def gelu(x, approximate=True):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     approximate_mode = "erf"
     if approximate:
         approximate_mode = "tanh"
@@ -238,7 +238,7 @@ def log_softmax(x, axis=-1):
 
 
 def sparsemax(x, axis=-1):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     et = x.get_element_type()
     rank = x.get_partial_shape().rank.get_length()
     if axis < 0:
