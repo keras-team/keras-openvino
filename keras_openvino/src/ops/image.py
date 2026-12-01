@@ -57,20 +57,22 @@ ALL_RESIZE_INTERPOLATIONS = tuple(RESIZE_INTERPOLATIONS) + tuple(
 def rgb_to_grayscale(images, data_format=None):
     images = get_ov_output(images)
     data_format = standardize_data_format(data_format)
-    if images.get_partial_shape().rank not in (3, 4):
+    images_shape = images.get_partial_shape()
+    if images_shape.rank.get_length() not in (3, 4):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images_shape}"
         )
     channel_axis = -3 if data_format == "channels_first" else -1
-    if images.shape[channel_axis] not in (1, 3):
+    channels = images_shape[channel_axis].get_length()
+    if channels not in (1, 3):
         raise ValueError(
             "Invalid channel size: expected 3 (RGB) or 1 (Grayscale). "
-            f"Received input with shape: images.shape={images.shape}"
+            f"Received input with shape: images.shape={images_shape}"
         )
 
-    if images.shape[channel_axis] == 3:
+    if channels == 3:
         original_type = images.get_element_type()
         rgb_weights = ov_opset.constant(
             [0.2989, 0.5870, 0.1140], dtype=original_type
@@ -100,11 +102,11 @@ def rgb_to_hsv(images, data_format=None):
     ov_type = images.get_element_type()
     data_format = standardize_data_format(data_format)
     channels_axis = -1 if data_format == "channels_last" else -3
-    if len(images.shape) not in (3, 4):
+    if images.get_partial_shape().rank.get_length() not in (3, 4):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images.get_partial_shape()}"
         )
     if not is_float_dtype(dtype):
         raise ValueError(
@@ -194,11 +196,11 @@ def hsv_to_rgb(images, data_format=None):
     ov_type = images.get_element_type()
     data_format = standardize_data_format(data_format)
     channels_axis = -1 if data_format == "channels_last" else -3
-    if len(images.shape) not in (3, 4):
+    if images.get_partial_shape().rank.get_length() not in (3, 4):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images.get_partial_shape()}"
         )
     if not is_float_dtype(dtype):
         raise ValueError(
@@ -481,9 +483,10 @@ def resize(
         Type.i64,
     }
     should_round_before_cast = False
-    if original_type == Type.u8 and interpolation != "nearest":
+    if original_type.is_integral() and interpolation != "nearest":
+        # Interpolate truncates integers.
         images = ov_opset.convert(images, Type.f32).output(0)
-        should_round_before_cast = True
+        should_round_before_cast = original_type != Type.boolean
     elif original_type not in supported_types:
         images = ov_opset.convert(images, Type.f32).output(0)
 
@@ -497,7 +500,7 @@ def resize(
         interpolate_kwargs["coordinate_transformation_mode"] = (
             "tf_half_pixel_for_nn"
         )
-        interpolate_kwargs["nearest_mode"] = "simple"
+        interpolate_kwargs["nearest_mode"] = "floor"
     else:
         interpolate_kwargs["coordinate_transformation_mode"] = "half_pixel"
 
@@ -505,7 +508,11 @@ def resize(
 
     if should_round_before_cast:
         resized = ov_opset.round(resized, "half_to_even").output(0)
-        resized = ov_opset.clamp(resized, 0.0, 255.0).output(0)
+        resized = ov_opset.clamp(
+            resized,
+            float(DTYPES_MIN[original_type]),
+            float(DTYPES_MAX[original_type]),
+        ).output(0)
     if resized.get_element_type() != original_type:
         resized = ov_opset.convert(resized, original_type).output(0)
     return OpenVINOKerasTensor(resized)

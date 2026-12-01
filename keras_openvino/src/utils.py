@@ -107,3 +107,10 @@ def promote_to_float(x):
 
 def get_device():
     return "CPU"
+
+
+def get_inference_precision(model):
+    # Without a hint, CPUs with native bf16 run f32 models in bf16.
+    return {"bfloat16": "bf16", "float16": "f16"}.get(
+        model.compute_dtype, "f32"
+    )

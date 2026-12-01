@@ -6,6 +6,7 @@ import openvino.opset16 as ov_opset
 from keras.src import tree
 from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.utils import get_device
+from keras_openvino.src.utils import get_inference_precision
 
 
 def _input_signature(inputs):
@@ -32,9 +33,10 @@ def _compile(model, inputs, fn, device):
     ]
     ov_model = ov.Model(results=results, parameters=parameters)
     ov_model.validate_nodes_and_infer_types()
-    precision = "f16" if model.dtype in ("float16", "bfloat16") else "f32"
     compiled = ov.Core().compile_model(
-        ov_model, device, {"INFERENCE_PRECISION_HINT": precision}
+        ov_model,
+        device,
+        {"INFERENCE_PRECISION_HINT": get_inference_precision(model)},
     )
     return compiled, struct_outputs
 
@@ -60,6 +62,8 @@ def make_generate_function(model, generate_step, static_argnames=()):
     cache = {}
 
     def generate_function(*args, **kwargs):
+        if model.run_eagerly:
+            return generate_step(*args, **kwargs)
         bound = signature.bind(*args, **kwargs)
         static = {}
         dynamic = {}

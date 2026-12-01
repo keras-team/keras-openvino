@@ -10,6 +10,7 @@ from keras_openvino.src.ops import numpy as ov_numpy
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import cast
 from keras_openvino.src.ops.core import get_ov_output
+from keras_openvino.src.utils import DTYPES_MAX
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import ov_to_keras_type
 from keras_openvino.src.utils import promote_to_float
@@ -122,7 +123,26 @@ def _segment_reduce_via_ov_max(data, segment_ids, num_segments):
     ).output(0)
 
     nseg_1d = ov_opset.unsqueeze(num_segments, zero).output(0)
-    return ov_opset.slice(result, zero_1d, nseg_1d, one_1d, zero_1d).output(0)
+    result = ov_opset.slice(result, zero_1d, nseg_1d, one_1d, zero_1d).output(0)
+    data_type = data.get_element_type()
+    if data_type.is_real():
+        # Empty segments get -inf like the other backends, not the lowest value.
+        ones = ov_opset.broadcast(
+            ov_opset.constant(1, Type.i32), ov_opset.shape_of(segment_ids)
+        ).output(0)
+        counts = _segment_reduce_via_scatter(
+            ones, segment_ids, num_segments, reduction="sum", init_val=0
+        )
+        rank = data.get_partial_shape().rank.get_length()
+        is_empty = ov_opset.equal(counts, ov_opset.constant(0, Type.i32))
+        is_empty = ov_opset.reshape(
+            is_empty,
+            ov_opset.constant([-1] + [1] * (rank - 1), Type.i32),
+            False,
+        ).output(0)
+        neg_inf = ov_opset.constant(float("-inf"), data_type).output(0)
+        result = ov_opset.select(is_empty, neg_inf, result).output(0)
+    return result
 
 
 def segment_sum(data, segment_ids, num_segments=None, sorted=False):
@@ -147,6 +167,20 @@ def segment_min(data, segment_ids, num_segments=None, sorted=False):
     data = get_ov_output(data)
     segment_ids = get_ov_output(segment_ids)
     num_segments = _resolve_num_segments(segment_ids, num_segments)
+    data_type = data.get_element_type()
+    if not data_type.is_real():
+        # Negation wraps for unsigned and minimum integers.
+        if data_type == Type.boolean:
+            data = ov_opset.convert(data, Type.u8).output(0)
+        result = _segment_reduce_via_scatter(
+            data,
+            segment_ids,
+            num_segments,
+            reduction="min",
+            init_val=DTYPES_MAX[data.get_element_type()],
+        )
+        result = ov_opset.convert(result, data_type).output(0)
+        return OpenVINOKerasTensor(result)
     # segment_min = -segment_max(-data)
     neg_data = ov_opset.negative(data).output(0)
     result = ov_opset.negative(
@@ -452,17 +486,17 @@ def rfft(x, fft_length=None):
     x = cast(x, "float32") if x.dtype == "float64" else x
 
     x_node = get_ov_output(x)
-    rank = len(x_node.shape)
+    rank = x_node.get_partial_shape().rank.get_length()
     axes = ov_opset.constant([rank - 1], Type.i32).output(0)
 
     if fft_length is not None:
         signal_size = ov_opset.constant([fft_length], Type.i32).output(0)
         # Pad input if signal_size > input_size (OpenVINO limitation)
-        last_dim = x_node.shape[-1]
-        if isinstance(last_dim, int) and last_dim < fft_length:
+        last_dim = x_node.get_partial_shape()[-1]
+        if last_dim.is_static and last_dim.get_length() < fft_length:
             pad_begin = [0] * rank
             pad_end = [0] * rank
-            pad_end[-1] = fft_length - last_dim
+            pad_end[-1] = fft_length - last_dim.get_length()
             pad_begin_node = ov_opset.constant(pad_begin, Type.i32).output(0)
             pad_end_node = ov_opset.constant(pad_end, Type.i32).output(0)
             x_node = ov_opset.pad(
@@ -493,7 +527,7 @@ def irfft(x, fft_length=None):
         x = (cast(x[0], "float32"), cast(x[1], "float32"))
 
     complex_data = get_ov_output(ov_numpy.stack(x, axis=-1))
-    rank = len(complex_data.shape)
+    rank = complex_data.get_partial_shape().rank.get_length()
     axes = ov_opset.constant([rank - 2], Type.i32).output(0)
 
     if fft_length is not None:
@@ -532,19 +566,25 @@ def stft(
     ori_dtype = x.dtype
     x = get_ov_output(x)
 
-    ori_shape = x.shape
-    num_dims = len(ori_shape)
+    ori_shape = ov_opset.shape_of(x, Type.i32).output(0)
+    num_dims = x.get_partial_shape().rank.get_length()
 
     if num_dims > 2:
-        flatten_shape = ov_opset.constant([-1, ori_shape[-1]], Type.i32).output(
-            0
+        last_dim = ov_opset.gather(
+            ori_shape,
+            ov_opset.constant([-1], Type.i32),
+            ov_opset.constant(0, Type.i32),
         )
+        flatten_shape = ov_opset.concat(
+            [ov_opset.constant([-1], Type.i32), last_dim], 0
+        ).output(0)
         x = ov_opset.reshape(x, flatten_shape, False).output(0)
 
     if center:
         # pad x with reflect mode
-        pad_begin = [0] * len(x.shape)
-        pad_end = [0] * len(x.shape)
+        rank = x.get_partial_shape().rank.get_length()
+        pad_begin = [0] * rank
+        pad_end = [0] * rank
         pad_begin[-1] = fft_length // 2
         pad_end[-1] = fft_length // 2
         pad_begin_node = ov_opset.constant(pad_begin, Type.i32).output(0)
@@ -594,8 +634,18 @@ def stft(
     ).output(0)
 
     if num_dims > 2:
-        target_shape = list(ori_shape[:-1]) + [-1, fft_length // 2 + 1]
-        target_shape_node = ov_opset.constant(target_shape, Type.i32).output(0)
+        target_shape_node = ov_opset.concat(
+            [
+                ov_opset.slice(
+                    ori_shape,
+                    ov_opset.constant([0], Type.i32),
+                    ov_opset.constant([-1], Type.i32),
+                    ov_opset.constant([1], Type.i32),
+                ),
+                ov_opset.constant([-1, fft_length // 2 + 1], Type.i32),
+            ],
+            0,
+        ).output(0)
         out_real = ov_opset.reshape(out_real, target_shape_node, False).output(
             0
         )

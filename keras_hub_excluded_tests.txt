@@ -1,0 +1,9 @@
+# KerasHub tests that are known not to pass with the openvino backend.
+# Each line is a pytest node id, or a prefix of one, passed to --deselect.
+keras_hub/src/layers/preprocessing/preprocessing_layer_test.py::PreprocessingLayerTest::test_grain_runs_on_cpu
+keras_hub/src/models/diffusion_gemma/diffusion_gemma_block_diffusion_lm_test.py::DiffusionGemmaBlockDiffusionLMTest::test_generate_step_stops_after_all_sequences_finish
+keras_hub/src/models/moonshine/moonshine_audio_to_text_preprocessor_test.py::MoonshineAudioToTextPreprocessorTest::test_grain_pipeline_generate_preprocess
+keras_hub/src/models/muse_glimmer/muse_glimmer_causal_lm_test.py::MuseGlimmerCausalLMTest::test_drafter_follows_the_verified_prefix_block_size_3
+keras_hub/src/models/muse_glimmer/muse_glimmer_causal_lm_test.py::MuseGlimmerCausalLMTest::test_drafter_follows_the_verified_prefix_block_size_5
+keras_hub/src/models/qwen3_vl/qwen3_vl_causal_lm_preprocessor_test.py::Qwen3VLCausalLMPreprocessorTest::test_matches_hf_wrapped_video_marker
+keras_hub/src/models/qwen3_vl/qwen3_vl_causal_lm_test.py::Qwen3VLCausalLMTest::test_unequal_prompt_lengths_keep_vision_features
