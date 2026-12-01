@@ -15,8 +15,10 @@ from keras.src.backend.common.backend_utils import normalize_shift_and_axis
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
+from keras_openvino.src.ops.core import make_constant
 from keras_openvino.src.ops.core import shape
 from keras_openvino.src.ops.core import shape_to_ov_output
+from keras_openvino.src.ops.core import true_divide_output
 from keras_openvino.src.ops.core import while_loop
 from keras_openvino.src.utils import DTYPES_MAX
 from keras_openvino.src.utils import DTYPES_MIN
@@ -24,6 +26,7 @@ from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import align_operand_types as _align_operand_types
 from keras_openvino.src.utils import ov_abs
 from keras_openvino.src.utils import ov_to_keras_type
+from keras_openvino.src.utils import promote_to_float
 
 
 def _promote_binary_op_types(x1, x2):
@@ -374,9 +377,10 @@ def arange(start, stop=None, step=None, dtype=None):
             else result_type(type(_start), type(_stop), type(_step), "int32")
         )
         return OpenVINOKerasTensor(
-            ov_opset.constant(
-                np.arange(_start, _stop, _step, dtype=keras_dtype)
-            ).output(0)
+            make_constant(
+                np.arange(_start, _stop, _step, dtype=keras_dtype),
+                OPENVINO_DTYPES[keras_dtype],
+            )
         )
 
     if stop is None:
@@ -1294,8 +1298,10 @@ def clip(x, x_min, x_max):
     x_type = x.get_element_type()
     if x_type == Type.boolean:
         x = ov_opset.convert(x, Type.i32).output(0)
-    x_min = get_ov_output(x_min, x.get_element_type())
-    x_max = get_ov_output(x_max, x.get_element_type())
+    # Keep the dtype of `x`, like Keras's output spec.
+    x_type = x.get_element_type()
+    x_min = ov_opset.convert(get_ov_output(x_min, x_type), x_type).output(0)
+    x_max = ov_opset.convert(get_ov_output(x_max, x_type), x_type).output(0)
     clip_by_min = ov_opset.maximum(x, x_min).output(0)
     clip_by_max = ov_opset.minimum(clip_by_min, x_max).output(0)
     return OpenVINOKerasTensor(clip_by_max)
@@ -3915,9 +3921,7 @@ def pad(x, pad_width, mode="constant", constant_values=None):
                 "in constant mode with the openvino backend. "
                 f"Received: constant_values={constant_values}"
             )
-        pad_value = ov_opset.constant(
-            constant_values, x.get_element_type()
-        ).output(0)
+        pad_value = make_constant(constant_values, x.get_element_type())
 
     if len(pad_width) == 1:
         # A single `(before, after)` pair broadcasts to every axis, matching
@@ -4122,7 +4126,7 @@ def real(x):
 
 
 def reciprocal(x):
-    x = get_ov_output(x)
+    x = promote_to_float(get_ov_output(x))
     one_constant = ov_opset.constant(1, dtype=x.get_element_type()).output(0)
     x = ov_opset.divide(one_constant, x).output(0)
     return OpenVINOKerasTensor(x)
@@ -4974,7 +4978,7 @@ def divide(x1, x2):
     output_dtype = OPENVINO_DTYPES[output_dtype]
     x1 = ov_opset.convert(x1, output_dtype).output(0)
     x2 = ov_opset.convert(x2, output_dtype).output(0)
-    return OpenVINOKerasTensor(ov_opset.divide(x1, x2).output(0))
+    return OpenVINOKerasTensor(true_divide_output(x1, x2))
 
 
 def divide_no_nan(x1, x2):

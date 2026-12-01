@@ -15,6 +15,7 @@ from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.utils import ov_abs
+from keras_openvino.src.utils import promote_to_float
 
 
 def cholesky(a, upper=False):
@@ -177,7 +178,7 @@ def cholesky_inverse(a, upper=False):
 
 def det(a):
     a = convert_to_tensor(a)
-    a_ov = get_ov_output(a)
+    a_ov = promote_to_float(get_ov_output(a))
     original_type = a_ov.get_element_type()
 
     # Avoid constant folding bug for f64 in OpenVINO CPU Loop evaluate
@@ -597,7 +598,7 @@ def eigh(a):
 
 def inv(a):
     a = convert_to_tensor(a)
-    a_ov = get_ov_output(a)
+    a_ov = promote_to_float(get_ov_output(a))
     result = ov_opset.inverse(a_ov, adjoint=False).output(0)
     return OpenVINOKerasTensor(result)
 
