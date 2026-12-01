@@ -33,9 +33,15 @@ def _fix_random_draws(model):
             draws.append(node)
     if draws:
         outputs = [node.output(0) for node in draws]
-        values = ov.compile_model(ov.Model(outputs, []), get_device())({})
-        for node, value in zip(draws, values.to_tuple()):
-            node.output(0).replace(ov_opset.constant(value).output(0))
+        compiled = ov.compile_model(ov.Model(outputs, []), get_device())
+        request = compiled.create_infer_request()
+        request.infer()
+        for i, node in enumerate(draws):
+            # The tensor keeps bf16, which NumPy would read as f16.
+            value = ov_opset.constant(
+                request.get_output_tensor(i), shared_memory=False
+            )
+            node.output(0).replace(value.output(0))
     return model
 
 
