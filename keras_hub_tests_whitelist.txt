@@ -97,16 +97,7 @@ keras_hub/src/models/backbone_test.py
 keras_hub/src/models/bart
 keras_hub/src/models/basnet
 keras_hub/src/models/bert
-keras_hub/src/models/blip2/blip2_backbone_test.py
-keras_hub/src/models/blip2/blip2_causal_lm_preprocessor_test.py
-keras_hub/src/models/blip2/blip2_causal_lm_test.py
-keras_hub/src/models/blip2/blip2_custom_opt_test.py
-keras_hub/src/models/blip2/blip2_flan_t5_lm_test.py
-keras_hub/src/models/blip2/blip2_flan_t5_tokenizer_test.py
-keras_hub/src/models/blip2/blip2_image_converter_test.py
-keras_hub/src/models/blip2/blip2_opt_tokenizer_test.py
-keras_hub/src/models/blip2/blip2_seq_2_seq_lm_test.py
-keras_hub/src/models/blip2/blip2_vision_encoder_test.py
+keras_hub/src/models/blip2
 keras_hub/src/models/block_diffusion_lm_preprocessor_test.py
 keras_hub/src/models/bloom
 keras_hub/src/models/causal_lm_preprocessor_test.py
