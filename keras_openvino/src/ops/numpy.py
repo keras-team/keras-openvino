@@ -673,7 +673,9 @@ def view(x, dtype=None):
             np_data = node.data
         else:
             ov_model = ov.Model(results=[x_ov], parameters=[])
-            compiled = ov.compile_model(ov_model, "CPU")
+            compiled = ov.compile_model(
+                ov_model, "CPU", {"INFERENCE_PRECISION_HINT": "f32"}
+            )
             np_data = compiled({})[0]
         old_shape = np_data.shape
         new_last = old_shape[-1] * old_itemsize // new_itemsize
