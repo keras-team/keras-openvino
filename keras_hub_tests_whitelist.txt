@@ -209,7 +209,6 @@ keras_hub/src/models/qwen3_asr
 keras_hub/src/models/qwen3_moe
 keras_hub/src/models/qwen3_vl/qwen3_vl_attention_test.py
 keras_hub/src/models/qwen3_vl/qwen3_vl_backbone_test.py
-keras_hub/src/models/qwen3_vl/qwen3_vl_causal_lm_preprocessor_test.py
 keras_hub/src/models/qwen3_vl/qwen3_vl_decoder_test.py
 keras_hub/src/models/qwen3_vl/qwen3_vl_layers_test.py
 keras_hub/src/models/qwen3_vl/qwen3_vl_lora_test.py
