@@ -197,6 +197,7 @@ keras_hub/src/models/parseq
 keras_hub/src/models/phi3
 keras_hub/src/models/preprocessor_test.py
 keras_hub/src/models/qwen
+keras_hub/src/models/qwen2_5_vl
 keras_hub/src/models/qwen2_vl
 keras_hub/src/models/qwen3
 keras_hub/src/models/qwen3_5/qwen3_5_backbone_test.py
