@@ -14,6 +14,7 @@ from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.backend_utils import canonicalize_axis
 from keras.src.backend.common.backend_utils import normalize_shift_and_axis
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
+from keras_openvino.src.ops.core import associative_scan
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.ops.core import make_constant
@@ -354,6 +355,16 @@ def append(x1, x2, axis=None):
 
 
 def arange(start, stop=None, step=None, dtype=None):
+    if dtype is None:
+        dtype = result_type(
+            *(
+                ov_to_keras_type(v.get_element_type())
+                if isinstance(v, ov.Output)
+                else getattr(v, "dtype", type(v))
+                for v in (start, stop, step)
+                if v is not None
+            )
+        )
     # For concrete scalar inputs, delegate to NumPy directly (matches its
     # semantics exactly). Only build a graph for symbolic inputs.
     _symbolic_types = (OpenVINOKerasTensor, ov.Output, KerasVariable)
@@ -366,11 +377,7 @@ def arange(start, stop=None, step=None, dtype=None):
         _start = 0 if stop is None else start
         _stop = start if stop is None else stop
         _step = 1 if step is None else step
-        keras_dtype = (
-            standardize_dtype(dtype)
-            if dtype is not None
-            else result_type(type(_start), type(_stop), type(_step), "int32")
-        )
+        keras_dtype = standardize_dtype(dtype)
         return OpenVINOKerasTensor(
             make_constant(
                 np.arange(_start, _stop, _step, dtype=keras_dtype),
@@ -385,18 +392,7 @@ def arange(start, stop=None, step=None, dtype=None):
 
     step = get_ov_output(1) if step is None else get_ov_output(step)
 
-    ov_type = None
-    if dtype is not None:
-        ov_type = OPENVINO_DTYPES[standardize_dtype(dtype)]
-    else:
-        ov_type = OPENVINO_DTYPES[
-            result_type(
-                ov_to_keras_type(start.get_element_type()),
-                ov_to_keras_type(stop.get_element_type()),
-                ov_to_keras_type(step.get_element_type()),
-                "int32",
-            )
-        ]
+    ov_type = OPENVINO_DTYPES[standardize_dtype(dtype)]
 
     start_node = ov_opset.convert(start, ov_type)
     stop_node = ov_opset.convert(stop, ov_type)
@@ -814,8 +810,14 @@ def average(x, axis=None, weights=None):
     x_keras = x
     weights_keras = weights
     x = get_ov_output(x)
+    dtypes_to_resolve = [ov_to_keras_type(x.get_element_type()), float]
     if weights is not None:
         weights = get_ov_output(weights)
+        dtypes_to_resolve.append(ov_to_keras_type(weights.get_element_type()))
+    ov_type = OPENVINO_DTYPES[result_type(*dtypes_to_resolve)]
+    x = ov_opset.convert(x, ov_type).output(0)
+    if weights is not None:
+        weights = ov_opset.convert(weights, ov_type).output(0)
 
     if weights_keras is not None:
         x_shape = (
@@ -862,14 +864,6 @@ def average(x, axis=None, weights=None):
         axis = 0
 
     if weights is not None:
-        x_type = x.get_element_type()
-        weights_type = weights.get_element_type()
-        if (weights_type.is_integral() or weights_type == Type.boolean) and (
-            x_type.is_integral() or x_type == Type.boolean
-        ):
-            x = ov_opset.convert(x, Type.f32).output(0)
-            weights = ov_opset.convert(weights, Type.f32).output(0)
-
         # Reshape 1D weights
         x_shape = x.get_partial_shape()
         w_shape_ov = weights.get_partial_shape()
@@ -1487,6 +1481,22 @@ def cumprod(x, axis=None, dtype=None):
         x = ov_opset.convert(x, Type.i32).output(0)
         x_type = Type.i32
 
+    x_shape = x.get_partial_shape()
+    if ov_type.is_integral() and x_shape.rank.is_static:
+        # The log/exp path below is inexact.
+        x_int = ov_opset.convert(x, ov_type).output(0)
+        if axis is None:
+            x_int = ov_opset.reshape(
+                x_int, ov_opset.constant([-1], Type.i32), False
+            ).output(0)
+            scan_axis = 0
+        else:
+            scan_axis = canonicalize_axis(axis, x_shape.rank.get_length())
+        if x_int.get_partial_shape()[scan_axis].is_static:
+            return associative_scan(
+                multiply, OpenVINOKerasTensor(x_int), axis=scan_axis
+            )
+
     compute_as_float = False
     if x_type.is_integral():
         compute_dtype = Type.f32
@@ -2090,6 +2100,8 @@ def full(shape, fill_value, dtype=None):
     dtype = standardize_dtype(dtype) or config.floatx()
     ov_type = OPENVINO_DTYPES[dtype]
     fill_value = get_ov_output(fill_value, ov_type)
+    if fill_value.get_element_type() != ov_type:
+        fill_value = ov_opset.convert(fill_value, ov_type).output(0)
     if isinstance(shape, int):
         shape = [shape]
     target_shape = shape_to_ov_output(list(shape))
@@ -4624,7 +4636,14 @@ def tensordot(x1, x2, axes=2):
         False,
     )
 
+    out_type = a.get_element_type()
+    if out_type in (Type.i8, Type.u8):
+        # The CPU plugin crashes on i8 and u8 MatMul.
+        a_2d = ov_opset.convert(a_2d, Type.i32)
+        b_2d = ov_opset.convert(b_2d, Type.i32)
     result = ov_opset.matmul(a_2d, b_2d, False, False)
+    if result.get_output_element_type(0) != out_type:
+        result = ov_opset.convert(result, out_type)
 
     # Reconstruct final shape from free dimensions
     if not notin_a and not notin_b:
