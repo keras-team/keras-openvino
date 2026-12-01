@@ -112,7 +112,7 @@ keras_hub/src/models/bloom
 keras_hub/src/models/causal_lm_preprocessor_test.py
 keras_hub/src/models/clip
 keras_hub/src/models/cspnet
-keras_hub/src/models/d_fine/d_fine_object_detector_test.py
+keras_hub/src/models/d_fine
 keras_hub/src/models/deberta_v3
 keras_hub/src/models/deeplab_v3
 keras_hub/src/models/deit
