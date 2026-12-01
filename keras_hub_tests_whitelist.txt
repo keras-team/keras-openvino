@@ -173,11 +173,7 @@ keras_hub/src/models/mixtral
 keras_hub/src/models/mobilenet
 keras_hub/src/models/mobilenetv5
 keras_hub/src/models/modern_bert
-keras_hub/src/models/moonshine/moonshine_audio_converter_test.py
-keras_hub/src/models/moonshine/moonshine_audio_to_text_preprocessor_test.py
-keras_hub/src/models/moonshine/moonshine_backbone_test.py
-keras_hub/src/models/moonshine/moonshine_layers_test.py
-keras_hub/src/models/moonshine/moonshine_tokenizer_test.py
+keras_hub/src/models/moonshine
 keras_hub/src/models/mpnet
 keras_hub/src/models/muse_glimmer/muse_glimmer_assistant_causal_lm_test.py
 keras_hub/src/models/muse_glimmer/muse_glimmer_attention_test.py
