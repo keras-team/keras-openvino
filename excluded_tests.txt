@@ -1,10 +1,5 @@
 # Tests that are known not to pass with the openvino backend.
 # Each line is one full pytest node id, matched exactly.
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('int16', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('int8', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint16', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint32', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint8', 'bool')
 keras/src/backend/common/variables_test.py::VariablePropertiesTest::test_standardize_dtype_float64
 keras/src/backend/common/variables_test.py::VariablePropertiesTest::test_standardize_dtype_int64
 keras/src/backend/common/variables_test.py::VariablePropertiesTest::test_standardize_dtype_uint64
