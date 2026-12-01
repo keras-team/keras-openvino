@@ -181,7 +181,7 @@ def gelu(x, approximate=True):
 
 def glu(x, axis=-1):
     x = get_ov_output(x)
-    canonicalize_axis(axis, len(x.shape))
+    canonicalize_axis(axis, x.get_partial_shape().rank.get_length())
     half_splits = onp.split(x, 2, axis=axis)
     x1 = get_ov_output(half_splits[0])
     x2 = get_ov_output(half_splits[1])
@@ -791,9 +791,10 @@ def multi_hot(x, num_classes, axis=-1, dtype=None, sparse=False):
     reduction_axis = 1 if len(x.shape) > 1 else 0
     if standardize_dtype(dtype) == "bool":
         outputs = one_hot(x, num_classes, axis=axis, dtype=dtype, sparse=sparse)
+        outputs = get_ov_output(outputs)
         result = ov_opset.reduce_logical_or(outputs, reduction_axis)
     else:
-        outputs = one_hot(x, num_classes, axis=axis, dtype=dtype)
+        outputs = get_ov_output(one_hot(x, num_classes, axis=axis, dtype=dtype))
         result = ov_opset.reduce_max(outputs, reduction_axis)
     return OpenVINOKerasTensor(result.output(0))
 
@@ -802,17 +803,20 @@ def categorical_crossentropy(target, output, from_logits=False, axis=-1):
     target = get_ov_output(target)
     output = get_ov_output(output)
 
-    if target.shape != output.shape:
+    # `.shape` raises on dynamic dims.
+    target_shape = target.get_partial_shape()
+    output_shape = output.get_partial_shape()
+    if not target_shape.compatible(output_shape):
         raise ValueError(
             "Arguments `target` and `output` must have the same shape. "
             "Received: "
-            f"target.shape={target.shape}, output.shape={output.shape}"
+            f"target.shape={target_shape}, output.shape={output_shape}"
         )
-    if len(target.shape) < 1:
+    if target_shape.rank.get_length() < 1:
         raise ValueError(
             "Arguments `target` and `output` must be at least rank 1. "
             "Received: "
-            f"target.shape={target.shape}, output.shape={output.shape}"
+            f"target.shape={target_shape}, output.shape={output_shape}"
         )
 
     if from_logits:
@@ -837,24 +841,36 @@ def sparse_categorical_crossentropy(target, output, from_logits=False, axis=-1):
     target = ov_opset.convert(target, Type.i64).output(0)
     output = get_ov_output(output)
 
-    if len(target.shape) == len(output.shape) and target.shape[-1] == 1:
+    # `.shape` raises on dynamic dims.
+    target_shape = list(target.get_partial_shape())
+    output_shape = list(output.get_partial_shape())
+    if (
+        len(target_shape) == len(output_shape)
+        and target_shape[-1].is_static
+        and target_shape[-1].get_length() == 1
+    ):
         target = ov_opset.squeeze(target, -1).output(0)
+        target_shape = target_shape[:-1]
 
-    if len(output.shape) < 1:
+    if len(output_shape) < 1:
         raise ValueError(
             "Argument `output` must be at least rank 1. "
             "Received: "
-            f"output.shape={output.shape}"
+            f"output.shape={output.get_partial_shape()}"
         )
 
-    output_shape_without_class_dim = list(output.shape)
+    output_shape_without_class_dim = list(output_shape)
     del output_shape_without_class_dim[axis]
 
-    if list(target.shape) != output_shape_without_class_dim:
+    if len(target_shape) != len(output_shape_without_class_dim) or not all(
+        t.compatible(o)
+        for t, o in zip(target_shape, output_shape_without_class_dim)
+    ):
         raise ValueError(
             "Arguments `target` and `output` must have the same shape "
             "up until the last dimension: "
-            f"target.shape={target.shape}, output.shape={output.shape}"
+            f"target.shape={target.get_partial_shape()}, "
+            f"output.shape={output.get_partial_shape()}"
         )
 
     if from_logits:
@@ -872,7 +888,11 @@ def sparse_categorical_crossentropy(target, output, from_logits=False, axis=-1):
     off_val = ov_opset.constant(0, output_type).output(0)
     one_hot_target = ov_opset.one_hot(
         target,
-        depth=output.shape[axis],
+        depth=ov_opset.gather(
+            ov_opset.shape_of(output, Type.i32),
+            ov_opset.constant(axis, Type.i32),
+            ov_opset.constant(0, Type.i32),
+        ),
         on_value=on_val,
         off_value=off_val,
         axis=axis,
@@ -893,11 +913,14 @@ def binary_crossentropy(target, output, from_logits=False):
     if target.get_element_type() != output.get_element_type():
         target = ov_opset.convert(target, output.get_element_type()).output(0)
 
-    if target.shape != output.shape:
+    # `.shape` raises on dynamic dims.
+    target_shape = target.get_partial_shape()
+    output_shape = output.get_partial_shape()
+    if not target_shape.compatible(output_shape):
         raise ValueError(
             "Arguments `target` and `output` must have the same shape. "
             "Received: "
-            f"target.shape={target.shape}, output.shape={output.shape}"
+            f"target.shape={target_shape}, output.shape={output_shape}"
         )
 
     if from_logits:
@@ -1006,6 +1029,26 @@ def ctc_loss(target, output, target_length, output_length, mask_index=0):
     output_length = get_ov_output(output_length)
     # OpenVINO CTCLoss expects integer labels.
     target = ov_opset.convert(target, Type.i32).output(0)
+    # It also expects one label per time step.
+    zero = ov_opset.constant([0], Type.i32)
+    one = ov_opset.constant([1], Type.i32)
+    target_width = ov_opset.gather(
+        ov_opset.shape_of(target, Type.i32), one, zero
+    ).output(0)
+    time_steps = ov_opset.gather(
+        ov_opset.shape_of(output, Type.i32), one, zero
+    ).output(0)
+    pad = ov_opset.maximum(
+        ov_opset.subtract(time_steps, target_width), zero
+    ).output(0)
+    pads_end = ov_opset.concat([zero, pad], 0).output(0)
+    target = ov_opset.pad(
+        target,
+        ov_opset.constant([0, 0], Type.i32),
+        pads_end,
+        "constant",
+        ov_opset.constant(mask_index, Type.i32),
+    ).output(0)
     ctc_loss_ = ov_opset.ctc_loss(
         output, output_length, target, target_length, blank_index=mask_index
     )
