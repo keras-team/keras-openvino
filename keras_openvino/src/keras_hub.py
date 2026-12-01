@@ -60,6 +60,8 @@ def make_generate_function(model, generate_step, static_argnames=()):
     cache = {}
 
     def generate_function(*args, **kwargs):
+        if model.run_eagerly:
+            return generate_step(*args, **kwargs)
         bound = signature.bind(*args, **kwargs)
         static = {}
         dynamic = {}

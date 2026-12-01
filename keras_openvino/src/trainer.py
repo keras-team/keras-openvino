@@ -110,6 +110,13 @@ class Trainer(BaseTrainer):
             else:
                 y_pred = self(x)
             return tree.map_structure(convert_to_numpy, y_pred)
+        # Inputs can already be backend tensors, e.g. from a preprocessor.
+        x = tree.map_structure(
+            lambda v: (
+                convert_to_numpy(v) if isinstance(v, OpenVINOKerasTensor) else v
+            ),
+            x,
+        )
         ov_compiled_model = self._get_compiled_model(x)
         flatten_x = tree.flatten(x)
         ov_result = ov_compiled_model(flatten_x)

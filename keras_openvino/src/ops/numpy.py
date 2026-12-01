@@ -3929,14 +3929,8 @@ def pad(x, pad_width, mode="constant", constant_values=None):
         # the input rank, so expand it here.
         pad_width = [pad_width[0]] * x.get_partial_shape().rank.get_length()
 
-    # split pad_width into two tensors pads_begin and pads_end
-    pads_begin = []
-    pads_end = []
-    for pads_pair in pad_width:
-        pads_begin.append(pads_pair[0])
-        pads_end.append(pads_pair[1])
-    pads_begin = ov_opset.constant(pads_begin, Type.i32).output(0)
-    pads_end = ov_opset.constant(pads_end, Type.i32).output(0)
+    pads_begin = shape_to_ov_output([pair[0] for pair in pad_width])
+    pads_end = shape_to_ov_output([pair[1] for pair in pad_width])
     return OpenVINOKerasTensor(
         ov_opset.pad(x, pads_begin, pads_end, mode, pad_value).output(0)
     )
