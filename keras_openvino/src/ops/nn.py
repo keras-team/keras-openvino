@@ -1154,6 +1154,31 @@ def _get_large_negative(ov_type):
     return ov_opset.constant(val * -0.7, ov_type).output(0)
 
 
+def _repeat_heads(x, groups):
+    # [batch, seq, heads, dim] -> [batch, seq, heads * groups, dim], with each
+    # head repeated `groups` times in a row.
+    shape = ov_opset.shape_of(x, Type.i32).output(0)
+    x = ov_opset.unsqueeze(x, ov_opset.constant(3, Type.i32)).output(0)
+    groups = ov_opset.constant([groups], Type.i32).output(0)
+    lead = ov_opset.slice(
+        shape,
+        ov_opset.constant([0], Type.i32),
+        ov_opset.constant([3], Type.i32),
+        ov_opset.constant([1], Type.i32),
+    )
+    dim = ov_opset.slice(
+        shape,
+        ov_opset.constant([3], Type.i32),
+        ov_opset.constant([4], Type.i32),
+        ov_opset.constant([1], Type.i32),
+    )
+    x = ov_opset.broadcast(x, ov_opset.concat([lead, groups, dim], 0)).output(0)
+    new_shape = ov_opset.concat(
+        [ov_opset.constant([0, 0, -1], Type.i32), dim], 0
+    ).output(0)
+    return ov_opset.reshape(x, new_shape, True).output(0)
+
+
 def dot_product_attention(
     query,
     key,
@@ -1179,6 +1204,13 @@ def dot_product_attention(
         key = ov_opset.convert(key, ov_type).output(0)
     if value.get_element_type() != query.get_element_type():
         value = ov_opset.convert(value, query.get_element_type()).output(0)
+    q_heads = query.get_partial_shape()[2]
+    kv_heads = key.get_partial_shape()[2]
+    if q_heads.is_static and kv_heads.is_static and q_heads != kv_heads:
+        # SDPA needs a key and value head for each query head.
+        groups = q_heads.get_length() // kv_heads.get_length()
+        key = _repeat_heads(key, groups)
+        value = _repeat_heads(value, groups)
     axes_const = ov_opset.constant([0, 2, 1, 3], Type.i32).output(0)
 
     query = ov_opset.transpose(query, axes_const)
