@@ -126,6 +126,7 @@ keras_hub/src/models/bloom
 keras_hub/src/models/causal_lm_preprocessor_test.py
 keras_hub/src/models/clip
 keras_hub/src/models/cspnet
+keras_hub/src/models/d_fine
 keras_hub/src/models/deberta_v3
 keras_hub/src/models/deeplab_v3
 keras_hub/src/models/deit
@@ -229,6 +230,7 @@ keras_hub/src/models/seq_2_seq_lm_preprocessor_test.py
 keras_hub/src/models/siglip
 keras_hub/src/models/smollm3
 keras_hub/src/models/smolvlm2
+keras_hub/src/models/stable_diffusion_3/stable_diffusion_3_backbone_test.py
 keras_hub/src/models/stable_diffusion_3/stable_diffusion_3_image_to_image_test.py
 keras_hub/src/models/stable_diffusion_3/stable_diffusion_3_inpaint_test.py
 keras_hub/src/models/stable_diffusion_3/stable_diffusion_3_text_to_image_preprocessor_test.py
