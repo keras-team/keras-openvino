@@ -123,7 +123,26 @@ def _segment_reduce_via_ov_max(data, segment_ids, num_segments):
     ).output(0)
 
     nseg_1d = ov_opset.unsqueeze(num_segments, zero).output(0)
-    return ov_opset.slice(result, zero_1d, nseg_1d, one_1d, zero_1d).output(0)
+    result = ov_opset.slice(result, zero_1d, nseg_1d, one_1d, zero_1d).output(0)
+    data_type = data.get_element_type()
+    if data_type.is_real():
+        # Empty segments get -inf like the other backends, not the lowest value.
+        ones = ov_opset.broadcast(
+            ov_opset.constant(1, Type.i32), ov_opset.shape_of(segment_ids)
+        ).output(0)
+        counts = _segment_reduce_via_scatter(
+            ones, segment_ids, num_segments, reduction="sum", init_val=0
+        )
+        rank = data.get_partial_shape().rank.get_length()
+        is_empty = ov_opset.equal(counts, ov_opset.constant(0, Type.i32))
+        is_empty = ov_opset.reshape(
+            is_empty,
+            ov_opset.constant([-1] + [1] * (rank - 1), Type.i32),
+            False,
+        ).output(0)
+        neg_inf = ov_opset.constant(float("-inf"), data_type).output(0)
+        result = ov_opset.select(is_empty, neg_inf, result).output(0)
+    return result
 
 
 def segment_sum(data, segment_ids, num_segments=None, sorted=False):
