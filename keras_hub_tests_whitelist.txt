@@ -206,6 +206,7 @@ keras_hub/src/models/qwen3_5/qwen3_5_vision_encoder_test.py
 keras_hub/src/models/qwen3_5_moe/qwen3_5_moe_backbone_test.py
 keras_hub/src/models/qwen3_5_moe/qwen3_5_moe_causal_lm_preprocessor_test.py
 keras_hub/src/models/qwen3_moe
+keras_hub/src/models/qwen3_vl/qwen3_vl_image_converter_test.py
 keras_hub/src/models/qwen_moe
 keras_hub/src/models/resnet
 keras_hub/src/models/retinanet
