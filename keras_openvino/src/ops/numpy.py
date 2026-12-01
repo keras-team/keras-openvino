@@ -14,6 +14,7 @@ from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.backend_utils import canonicalize_axis
 from keras.src.backend.common.backend_utils import normalize_shift_and_axis
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
+from keras_openvino.src.ops.core import _try_eval_constant
 from keras_openvino.src.ops.core import associative_scan
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
@@ -4497,8 +4498,46 @@ def take(x, indices, axis=None):
     return OpenVINOKerasTensor(ov_opset.gather(x, indices, axis).output(0))
 
 
+def _slice_to_strided_slice(x):
+    # OpenVINO drops a Slice from 0 with step 1 before GatherElements whatever
+    # axis it slices, which breaks the gather. StridedSlice is not matched.
+    node = x.get_node()
+    if node.get_type_name() != "Slice" or node.get_input_size() != 5:
+        return x
+    data, start, stop, step, axes = (node.input_value(i) for i in range(5))
+    start = _try_eval_constant(start)
+    step = _try_eval_constant(step)
+    axes = _try_eval_constant(axes)
+    rank = data.get_partial_shape().rank
+    if (
+        start is None
+        or step is None
+        or axes is None
+        or rank.is_dynamic
+        or np.any(start != 0)
+        or np.any(step != 1)
+    ):
+        return x
+    rank = rank.get_length()
+    stop_type = stop.get_element_type()
+    end = ov_opset.scatter_update(
+        ov_opset.shape_of(data, stop_type),
+        ov_opset.constant([int(a) % rank for a in axes], Type.i32),
+        stop,
+        ov_opset.constant(0, Type.i32),
+    )
+    return ov_opset.strided_slice(
+        data,
+        ov_opset.constant([0] * rank, stop_type),
+        end,
+        ov_opset.constant([1] * rank, stop_type),
+        begin_mask=[0] * rank,
+        end_mask=[0] * rank,
+    ).output(0)
+
+
 def take_along_axis(x, indices, axis=None):
-    x = get_ov_output(x)
+    x = _slice_to_strided_slice(get_ov_output(x))
     indices = get_ov_output(indices)
 
     if axis is None:
