@@ -58,6 +58,8 @@ def make_generate_function(model, generate_step, static_argnames=()):
     model input. The compiled model is reused while the input shapes and the
     constants stay the same.
     """
+    if model.run_eagerly:
+        return generate_step
     signature = inspect.signature(generate_step)
     cache = {}
 
