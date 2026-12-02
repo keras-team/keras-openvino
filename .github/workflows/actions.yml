@@ -70,7 +70,7 @@ jobs:
 
       - name: Install keras-openvino
         working-directory: ./keras-openvino
-        run: pip install -e .
+        run: pip install --no-deps -e .
 
       - name: Verify installation
         working-directory: ./keras
@@ -142,10 +142,11 @@ jobs:
 
       - name: Install Python dependencies
         run: |
+          pip install -r keras-openvino/requirements.txt
           pip install -r keras-hub/requirements.txt
           pip uninstall -y keras
           pip install -e keras
-          pip install -e keras-openvino
+          pip install --no-deps -e keras-openvino
           pip install --no-deps -e keras-hub
 
       - name: Run Tests
