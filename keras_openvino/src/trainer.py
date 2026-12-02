@@ -17,6 +17,7 @@ from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import get_device
+from keras_openvino.src.utils import get_inference_precision
 
 
 def _fix_random_draws(model):
@@ -218,7 +219,11 @@ class Trainer(BaseTrainer):
         ov_model = _fix_random_draws(
             ov.Model(results=results, parameters=parameters)
         )
-        self.ov_compiled_model = ov.compile_model(ov_model, get_device())
+        self.ov_compiled_model = ov.compile_model(
+            ov_model,
+            get_device(),
+            {"INFERENCE_PRECISION_HINT": get_inference_precision(self)},
+        )
         self.ov_device = get_device()
         self.ov_input_shapes = current_shapes
         return self.ov_compiled_model

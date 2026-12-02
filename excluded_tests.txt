@@ -1,10 +1,5 @@
 # Tests that are known not to pass with the openvino backend.
 # Each line is one full pytest node id, matched exactly.
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('int16', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('int8', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint16', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint32', 'bool')
-keras/src/backend/common/variables_test.py::VariableOpsDTypeTest::test_floordiv_('uint8', 'bool')
 keras/src/callbacks/remote_monitor_test.py::TerminateOnNaNTest::test_RemoteMonitorWithJsonPayload
 keras/src/layers/preprocessing/image_preprocessing/aug_mix_test.py::AugMixTest::test_random_augment_randomness
 keras/src/layers/preprocessing/image_preprocessing/aug_mix_test.py::AugMixTest::test_seed_reproducibility
