@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import openvino as ov
 import openvino.opset16 as ov_opset
@@ -8,7 +10,6 @@ from keras.src.backend import config
 from keras.src.backend.common import result_type
 from keras.src.backend.common import standardize_dtype
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
-from keras_openvino.src.ops.core import _try_eval_constant
 from keras_openvino.src.ops.core import cast
 from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.ops.core import convert_to_tensor
@@ -18,6 +19,10 @@ from keras_openvino.src.utils import promote_to_float
 
 
 def cholesky(a, upper=False):
+    warnings.warn(
+        "OpenVINO backend does not check for positive definiteness. "
+        "Non-positive-definite inputs will silently produce NaN outputs."
+    )
     a = convert_to_tensor(a)
     a_ov = get_ov_output(a)
     original_type = a_ov.get_element_type()
@@ -151,13 +156,6 @@ def cholesky(a, upper=False):
     if original_type == Type.f64:
         L_final = ov_opset.convert(L_final, Type.f64).output(0)
 
-    # In eager mode, raise for nan like the other backends.
-    values = _try_eval_constant(L_final)
-    if values is not None and np.isnan(values).any():
-        raise ValueError(
-            "Cholesky decomposition failed. "
-            "The input might not be a valid positive definite matrix."
-        )
     return OpenVINOKerasTensor(L_final)
 
 
