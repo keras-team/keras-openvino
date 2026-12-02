@@ -1,11 +1,11 @@
 import numpy as np
 import openvino.opset16 as ov_opset
 import openvino.opset17 as ov_opset17
-import scipy.signal
 from openvino import Type
 
 from keras.src.backend.common import result_type
 from keras.src.backend.common import standardize_dtype
+from keras.src.utils.module_utils import scipy
 from keras_openvino.src.ops import numpy as ov_numpy
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import cast
