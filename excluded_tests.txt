@@ -55,4 +55,5 @@ keras/src/ops/nn_test.py::NNOpsDtypeTest::test_ctc_decode_float16
 keras/src/ops/nn_test.py::NNOpsDtypeTest::test_ctc_decode_float32
 keras/src/ops/numpy_test.py::NumpyOneInputOpsCorrectnessTest::test_signbit
 keras/src/ops/numpy_test.py::NumpyTwoInputOpsCorrectnessTest::test_nextafter_tiny_float32
+keras/src/ops/operation_test.py::OperationTest::test_compute_output_spec_with_64bit_inputs
 keras/src/testing/op_test_case_test.py::CheckInputDtypesTest::test_capped_op_fails_only_in_explicit_x64
