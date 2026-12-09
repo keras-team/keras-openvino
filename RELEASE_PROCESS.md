@@ -11,14 +11,14 @@ with `keras` and `keras-mlx`, see
 - **Release branches:** `rX.Y` (one per minor series, e.g. `r3.17`, reused for
   all `X.Y.Z` patches)
 - **Coupled version files:**
-  - `keras_openvino/src/version.py` (`__version__`)
+  - `keras_openvino/__init__.py` (`__version__`)
   - `pyproject.toml` (`dependencies`: `"keras~=..."`)
 - **PyPI publishing:** `.github/workflows/publish-to-pypi.yml` triggers on
   `release: [published]`, so you can save a GitHub release as a **draft** first
   and click **Publish release** whenever ready (for both pre-releases and
   stable releases).
 
-| Stage / Release type | `keras_openvino/src/version.py` | `pyproject.toml` (`keras` dep) |
+| Stage / Release type | `keras_openvino/__init__.py` | `pyproject.toml` (`keras` dep) |
 | :--- | :--- | :--- |
 | `main` (dev) | `X.(Y+1).0.dev0` | `keras~=X.(Y+1).0.dev0` |
 | Minor dev pre-release (`vX.Y.0.devN` on `rX.Y`) | `X.Y.0.devN` | `keras~=X.Y.0.dev0` *(bump to `devN` only if coupled)* |
@@ -38,7 +38,7 @@ git checkout --no-track -b rX.Y upstream/main
 git push -u upstream rX.Y
 ```
 
-Confirm `keras_openvino/src/version.py` is `"X.Y.0.dev0"` and `pyproject.toml`
+Confirm `keras_openvino/__init__.py` is `"X.Y.0.dev0"` and `pyproject.toml`
 has `"keras~=X.Y.0.dev0"`.
 
 ### 2. Publish and verify the dev pre-release (`vX.Y.0.dev0`)
@@ -65,7 +65,7 @@ has `"keras~=X.Y.0.dev0"`.
 
 1. Open and merge a PR targeting **`rX.Y`** that strips `.dev0` from **both**
    files:
-   - `keras_openvino/src/version.py`: `__version__ = "X.Y.0"`
+   - `keras_openvino/__init__.py`: `__version__ = "X.Y.0"`
    - `pyproject.toml`: `"keras~=X.Y.0"`
 2. Wait until `keras`, `keras-openvino`, and `keras-mlx` all have green, merged
    `X.Y.0` PRs on `rX.Y`.
@@ -82,7 +82,7 @@ has `"keras~=X.Y.0.dev0"`.
 
 Open **one atomic PR** targeting **`main`** updating **both** files:
 
-- `keras_openvino/src/version.py`: `__version__ = "X.(Y+1).0.dev0"`
+- `keras_openvino/__init__.py`: `__version__ = "X.(Y+1).0.dev0"`
 - `pyproject.toml`: `"keras~=X.(Y+1).0.dev0"`
 
 ---
@@ -107,10 +107,10 @@ bump `main` for a patch release.
    `keras==X.Y.*` package.
 2. Update version files in the PR targeting `rX.Y`:
    - **Standalone `keras-openvino` patch** (usual case): bump only
-     `keras_openvino/src/version.py` to `"X.Y.Z"` and **keep**
+     `keras_openvino/__init__.py` to `"X.Y.Z"` and **keep**
      `"keras~=X.Y.0"` in `pyproject.toml`.
    - **Coordinated patch** (requires a fix introduced in `keras==X.Y.Z`): bump
-     `keras_openvino/src/version.py` to `"X.Y.Z"` and `pyproject.toml` to
+     `keras_openvino/__init__.py` to `"X.Y.Z"` and `pyproject.toml` to
      `"keras~=X.Y.Z"`, and publish back-to-back with `keras` `vX.Y.Z`.
    - For larger patches, you may optionally cut a `vX.Y.Z.dev0` pre-release
      first before bumping to `X.Y.Z`.

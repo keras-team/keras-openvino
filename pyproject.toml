@@ -35,7 +35,7 @@ Home = "https://keras.io/"
 Repository = "https://github.com/keras-team/keras-openvino/"
 
 [tool.setuptools.dynamic]
-version = {attr = "keras_openvino.src.version.__version__"}
+version = {attr = "keras_openvino.__version__"}
 
 [tool.ruff]
 line-length = 80
