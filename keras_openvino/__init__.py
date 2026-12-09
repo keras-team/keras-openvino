@@ -1,1 +1,1 @@
-from keras_openvino.src.version import __version__
+__version__ = "3.17.0.dev0"
