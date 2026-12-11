@@ -1122,10 +1122,6 @@ def bitwise_left_shift(x, y):
     return OpenVINOKerasTensor(ov_opset.bitwise_left_shift(x, y).output(0))
 
 
-def left_shift(x, y):
-    return bitwise_left_shift(x, y)
-
-
 def bitwise_right_shift(x, y):
     x, y = _promote_binary_op_types(x, y)
     x, y = _align_operand_types(x, y, "bitwise_right_shift()")
@@ -1133,10 +1129,6 @@ def bitwise_right_shift(x, y):
         x = ov_opset.convert(x, Type.i32).output(0)
         y = ov_opset.convert(y, Type.i32).output(0)
     return OpenVINOKerasTensor(ov_opset.bitwise_right_shift(x, y).output(0))
-
-
-def right_shift(x, y):
-    return bitwise_right_shift(x, y)
 
 
 def bincount(x, weights=None, minlength=0, sparse=False):
