@@ -1912,7 +1912,65 @@ def svd(x, full_matrices=True, compute_uv=True):
 
 
 def lstsq(a, b, rcond=None):
-    raise NotImplementedError("`lstsq` is not supported with openvino backend")
+    # Least squares through the SVD, as in the TensorFlow backend:
+    # x = V diag(1/s) U^T b, where singular values at or below
+    # `rcond * max(s)` count as zero. This gives numpy's minimum-norm
+    # solution also for rank-deficient and under-determined `a`.
+    a = convert_to_tensor(a)
+    b = convert_to_tensor(b)
+    if a.ndim != 2:
+        raise TypeError(
+            f"{a.ndim}-dimensional array given. Array must be two-dimensional"
+        )
+    if b.ndim not in (1, 2):
+        raise TypeError(
+            f"{b.ndim}-dimensional array given. "
+            "Array must be one or two-dimensional"
+        )
+    m, n = a.shape
+    if m is not None and b.shape[0] is not None and m != b.shape[0]:
+        raise ValueError("Leading dimensions of input arrays must match")
+
+    a_ov = promote_to_float(get_ov_output(a))
+    work_type = a_ov.get_element_type()
+    b_ov = get_ov_output(b)
+    if b_ov.get_element_type() != work_type:
+        b_ov = ov_opset.convert(b_ov, work_type).output(0)
+    if b.ndim == 1:
+        b_ov = ov_opset.unsqueeze(b_ov, ov_opset.constant([-1], Type.i32))
+
+    u, s, vh = svd(OpenVINOKerasTensor(a_ov), full_matrices=False)
+    u_ov = get_ov_output(u)
+    s_ov = get_ov_output(s)
+    vh_ov = get_ov_output(vh)
+
+    # `svd` computes in f32, so the cutoff uses the f32 epsilon, as `pinv`
+    # does. A negative `rcond` means machine precision, as in numpy.
+    eps = float(np.finfo(np.float32).eps)
+    if rcond is None:
+        rcond = max(m, n) * eps
+    elif rcond < 0:
+        rcond = eps
+
+    s_max = ov_opset.reduce_max(s_ov, ov_opset.constant([-1], Type.i32), True)
+    keep = ov_opset.greater(
+        s_ov, ov_opset.multiply(ov_opset.constant(rcond, work_type), s_max)
+    )
+    one = ov_opset.constant(1.0, work_type)
+    # Divide by a safe value so that dropped entries never compute 1 / 0.
+    s_inv = ov_opset.select(
+        keep,
+        ov_opset.divide(one, ov_opset.select(keep, s_ov, one)),
+        ov_opset.constant(0.0, work_type),
+    )
+
+    # x = V @ (s_inv[:, None] * (U^T @ b)); vh is V^T.
+    u_t_b = ov_opset.matmul(u_ov, b_ov, True, False)
+    s_inv_col = ov_opset.unsqueeze(s_inv, ov_opset.constant([-1], Type.i32))
+    x = ov_opset.matmul(vh_ov, ov_opset.multiply(s_inv_col, u_t_b), True, False)
+    if b.ndim == 1:
+        x = ov_opset.squeeze(x, ov_opset.constant([-1], Type.i32))
+    return OpenVINOKerasTensor(x.output(0))
 
 
 def matrix_rank(x, tol=None):
