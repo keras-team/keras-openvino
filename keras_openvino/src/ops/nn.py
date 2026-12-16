@@ -801,6 +801,12 @@ def multi_hot(x, num_classes, axis=-1, dtype=None, sparse=False):
 def categorical_crossentropy(target, output, from_logits=False, axis=-1):
     target = get_ov_output(target)
     output = get_ov_output(output)
+    if not output.get_element_type().is_real():
+        output = ov_opset.convert(
+            output, OPENVINO_DTYPES[config.floatx()]
+        ).output(0)
+    if target.get_element_type() != output.get_element_type():
+        target = ov_opset.convert(target, output.get_element_type()).output(0)
 
     if target.shape != output.shape:
         raise ValueError(
@@ -836,6 +842,10 @@ def sparse_categorical_crossentropy(target, output, from_logits=False, axis=-1):
     # cast unconditionally, matching JAX/TF/Torch
     target = ov_opset.convert(target, Type.i64).output(0)
     output = get_ov_output(output)
+    if not output.get_element_type().is_real():
+        output = ov_opset.convert(
+            output, OPENVINO_DTYPES[config.floatx()]
+        ).output(0)
 
     if len(target.shape) == len(output.shape) and target.shape[-1] == 1:
         target = ov_opset.squeeze(target, -1).output(0)
