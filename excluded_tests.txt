@@ -56,4 +56,10 @@ keras/src/ops/nn_test.py::NNOpsDtypeTest::test_ctc_decode_float32
 keras/src/ops/numpy_test.py::NumpyOneInputOpsCorrectnessTest::test_signbit
 keras/src/ops/numpy_test.py::NumpyTwoInputOpsCorrectnessTest::test_nextafter_tiny_float32
 keras/src/ops/operation_test.py::OperationTest::test_compute_output_spec_with_64bit_inputs
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_expert_down_contracted_first_-1
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_expert_down_contracted_first_3
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_free_before_batch_-1
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_free_before_batch_3
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_free_before_batch_contracted_first_-1
+keras/src/quantizers/modes/int4/projection_test.py::Int4EinsumLayoutTest::test_stores_the_contraction_like_dense_free_before_batch_contracted_first_3
 keras/src/testing/op_test_case_test.py::CheckInputDtypesTest::test_capped_op_fails_only_in_explicit_x64

@@ -331,14 +331,15 @@ def _restore_reduced_rank(result, x):
     return ov_opset.reshape(result, result_shape, False).output(0)
 
 
+def _intx_type():
+    return OPENVINO_DTYPES[config.intx()]
+
+
 def _upcast_type_if_needed(x):
-    x_type = x.get_element_type()
-    if x_type == Type.boolean:
-        x = ov_opset.convert(x, Type.i32).output(0)
-    elif x_type in (Type.i8, Type.i16):
-        x = ov_opset.convert(x, Type.i32).output(0)
-    elif x_type in (Type.u8, Type.u16):
-        x = ov_opset.convert(x, Type.u32).output(0)
+    x_dtype = ov_to_keras_type(x.get_element_type())
+    acc_dtype = dtypes.accumulator_dtype(x_dtype)
+    if acc_dtype != x_dtype:
+        x = ov_opset.convert(x, OPENVINO_DTYPES[acc_dtype]).output(0)
     return x
 
 
@@ -516,7 +517,9 @@ def argmax(x, axis=None, keepdims=False):
     x_shape = x.get_partial_shape()
     rank = x_shape.rank.get_length()
     if rank == 0:
-        return OpenVINOKerasTensor(ov_opset.constant([0], Type.i32).output(0))
+        return OpenVINOKerasTensor(
+            ov_opset.constant([0], _intx_type()).output(0)
+        )
     if axis is None:
         flatten_shape = ov_opset.constant(
             [-1] + [1] * (rank - 1), Type.i32
@@ -535,7 +538,7 @@ def argmax(x, axis=None, keepdims=False):
         mode="max",
         sort="value",
         stable=True,
-        index_element_type=Type.i32,
+        index_element_type=_intx_type(),
     )
     topk_indices = topk_outputs.output(1)
     if not keepdims:
@@ -551,7 +554,9 @@ def argmin(x, axis=None, keepdims=False):
     x_shape = x.get_partial_shape()
     rank = x_shape.rank.get_length()
     if rank == 0:
-        return OpenVINOKerasTensor(ov_opset.constant([0], Type.i32).output(0))
+        return OpenVINOKerasTensor(
+            ov_opset.constant([0], _intx_type()).output(0)
+        )
     if axis is None:
         flatten_shape = ov_opset.constant(
             [-1] + [1] * (rank - 1), Type.i32
@@ -570,7 +575,7 @@ def argmin(x, axis=None, keepdims=False):
         mode="min",
         sort="value",
         stable=True,
-        index_element_type=Type.i32,
+        index_element_type=_intx_type(),
     )
     topk_indices = topk_outputs.output(1)
     if not keepdims:
@@ -586,7 +591,9 @@ def argsort(x, axis=-1):
     x_shape = x.get_partial_shape()
     rank = x_shape.rank.get_length()
     if rank == 0:
-        return OpenVINOKerasTensor(ov_opset.constant([0], Type.i32).output(0))
+        return OpenVINOKerasTensor(
+            ov_opset.constant([0], _intx_type()).output(0)
+        )
     if axis is None:
         flatten_shape = ov_opset.constant([-1], Type.i32).output(0)
         x = ov_opset.reshape(x, flatten_shape, False).output(0)
@@ -610,6 +617,7 @@ def argsort(x, axis=-1):
         axis=axis,
         mode="min",
         sort="value",
+        index_element_type=_intx_type(),
     ).output(1)
     return OpenVINOKerasTensor(sorted_indices)
 
@@ -5275,13 +5283,12 @@ def var(x, axis=None, keepdims=False):
 
 
 def sum(x, axis=None, keepdims=False):
-    x = get_ov_output(x)
+    x = _upcast_type_if_needed(get_ov_output(x))
     was_axis_none = axis is None
     x_orig = x
     x, axis = _resolve_axis(x, axis)
     if axis is None:
         return OpenVINOKerasTensor(x)
-    x = _upcast_type_if_needed(x)
     summed_value = ov_opset.reduce_sum(x, axis, keepdims).output(0)
     if was_axis_none and keepdims:
         summed_value = _restore_reduced_rank(summed_value, x_orig)
