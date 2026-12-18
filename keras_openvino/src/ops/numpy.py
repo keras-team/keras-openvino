@@ -13,6 +13,7 @@ from keras.src.backend.common import result_type
 from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.backend_utils import canonicalize_axis
 from keras.src.backend.common.backend_utils import normalize_shift_and_axis
+from keras.src.backend.common.backend_utils import vectorize_impl
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
@@ -20,6 +21,7 @@ from keras_openvino.src.ops.core import make_constant
 from keras_openvino.src.ops.core import shape
 from keras_openvino.src.ops.core import shape_to_ov_output
 from keras_openvino.src.ops.core import true_divide_output
+from keras_openvino.src.ops.core import vectorized_map
 from keras_openvino.src.ops.core import while_loop
 from keras_openvino.src.utils import DTYPES_MAX
 from keras_openvino.src.utils import DTYPES_MIN
@@ -4847,12 +4849,25 @@ def vsplit(x, indices_or_sections):
     return split(x, indices_or_sections, axis=0)
 
 
-def vectorize(pyfunc, *, excluded=None, signature=None):
-    def wrapper(*args, **kwargs):
-        converted_args = tuple(convert_to_tensor(arg) for arg in args)
-        return pyfunc(*converted_args, **kwargs)
+def _vmap_fn(fn, in_axes):
+    mapped = [i for i, axis in enumerate(in_axes) if axis is not None]
 
-    return wrapper
+    def wrapped(*args):
+        def mapped_fn(mapped_args):
+            args_ = list(args)
+            for i, arg in zip(mapped, mapped_args):
+                args_[i] = arg
+            return fn(*args_)
+
+        return vectorized_map(mapped_fn, tuple(args[i] for i in mapped))
+
+    return wrapped
+
+
+def vectorize(pyfunc, *, excluded=None, signature=None):
+    return vectorize_impl(
+        pyfunc, _vmap_fn, excluded=excluded, signature=signature
+    )
 
 
 def where(condition, x1=None, x2=None):
