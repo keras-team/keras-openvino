@@ -26,7 +26,6 @@ from keras.src.backend.common.dtypes import BIT64_TO_BIT32_DTYPE
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import align_operand_types
 from keras_openvino.src.utils import get_device
-from keras_openvino.src.utils import ov_abs
 from keras_openvino.src.utils import ov_to_keras_type
 
 
@@ -189,7 +188,7 @@ class OpenVINOKerasTensor:
 
     def __abs__(self):
         first = self.output
-        return OpenVINOKerasTensor(ov_abs(first).output(0))
+        return OpenVINOKerasTensor(ov_opset.abs(first).output(0))
 
     def __invert__(self):
         first = self.output
