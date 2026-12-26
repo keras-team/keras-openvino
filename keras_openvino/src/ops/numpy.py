@@ -680,8 +680,9 @@ def view(x, dtype=None):
             )
             np_data = compiled({})[0]
         old_shape = np_data.shape
-        new_last = old_shape[-1] * old_itemsize // new_itemsize
-        new_shape = list(old_shape[:-1]) + [new_last]
+        new_shape = list(old_shape)
+        if old_itemsize != new_itemsize:
+            new_shape[-1] = old_shape[-1] * old_itemsize // new_itemsize
         raw = np.frombuffer(np_data.tobytes(), dtype=np.uint8)
         result_tensor = ov.Tensor(new_ov_type, new_shape)
         np.copyto(
