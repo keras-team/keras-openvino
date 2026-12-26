@@ -5168,6 +5168,10 @@ def unravel_index(indices, shape):
     indices = get_ov_output(indices)
     if not indices.get_element_type().is_integral():
         indices = ov_opset.convert(indices, Type.i64).output(0)
+    dtype = indices.get_element_type()
+    # `prod(shape)` may not fit in the smaller integer types.
+    if dtype.size < 4:
+        indices = ov_opset.convert(indices, Type.i32).output(0)
     indices_dtype = indices.get_element_type()
 
     if None in shape:
@@ -5187,12 +5191,14 @@ def unravel_index(indices, shape):
     indices = ov_opset.select(
         is_negative, ov_opset.add(indices, total_size_const), indices
     ).output(0)
+    # Out-of-bounds indices are clipped
+    indices = ov_opset.clamp(indices, 0, total_size - 1).output(0)
 
     coords = []
     for dim_size in reversed(shape):
         dim_const = ov_opset.constant(dim_size, indices_dtype).output(0)
         coord = ov_opset.floor_mod(indices, dim_const).output(0)
-        coords.append(coord)
+        coords.append(ov_opset.convert(coord, dtype).output(0))
         indices = ov_opset.divide(indices, dim_const).output(0)
 
     coords = list(reversed(coords))
