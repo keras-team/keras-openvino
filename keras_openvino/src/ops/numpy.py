@@ -5075,6 +5075,9 @@ def squeeze(x, axis=None):
                 axis.append(idx)
     if isinstance(axis, tuple):
         axis = list(axis)
+    # OpenVINO squeezes every dimension of size 1 when the axes are empty.
+    if axis == []:
+        return OpenVINOKerasTensor(x)
     axis = ov_opset.constant(axis, Type.i32).output(0)
     return OpenVINOKerasTensor(ov_opset.squeeze(x, axis).output(0))
 
