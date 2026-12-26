@@ -1,5 +1,3 @@
-import inspect
-
 import openvino as ov
 import openvino.opset16 as ov_opset
 
@@ -7,6 +5,15 @@ from keras.src import tree
 from keras.src.export.export_utils import convert_spec_to_tensor
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.utils import OPENVINO_DTYPES
+
+
+def flatten(structure):
+    # `tree.flatten` sorts dict keys, the exported inputs keep their order.
+    if isinstance(structure, dict):
+        structure = list(structure.values())
+    if isinstance(structure, (list, tuple)):
+        return [leaf for s in structure for leaf in flatten(s)]
+    return [structure]
 
 
 def get_model_for_openvino_export(model, input_signature):
@@ -27,23 +34,16 @@ def get_model_for_openvino_export(model, input_signature):
         else:
             raise TypeError(f"Unknown input type: {type(inputs)}")
 
-    if isinstance(input_signature, list) and len(input_signature) == 1:
-        input_signature = input_signature[0]
-
     sample_inputs = tree.map_structure(
         lambda x: convert_spec_to_tensor(x, replace_none_number=1),
         input_signature,
     )
     params = parameterize_inputs(sample_inputs)
-    signature = inspect.signature(model.call)
-    if len(signature.parameters) > 1 and isinstance(params, (list, tuple)):
-        outputs = model(*params)
-    else:
-        outputs = model(params)
-    parameters = [p.output.get_node() for p in tree.flatten(params)]
+    outputs = model(*params)
+    parameters = [p.output.get_node() for p in flatten(params)]
     results = [ov_opset.result(r.output) for r in tree.flatten(outputs)]
     ov_model = ov.Model(results=results, parameters=parameters)
-    flat_specs = tree.flatten(input_signature)
+    flat_specs = flatten(input_signature)
     for ov_input, spec in zip(ov_model.inputs, flat_specs):
         # Respect the dynamic axes from the original input signature.
         dynamic_shape_dims = [-1 if dim is None else dim for dim in spec.shape]
