@@ -4349,12 +4349,6 @@ def split(x, indices_or_sections, axis=0):
     x = get_ov_output(x)
     axis_tensor = ov_opset.constant(axis, dtype=Type.i32).output(0)
 
-    shape_tensor = ov_opset.shape_of(x)
-    axis_i32 = ov_opset.constant([axis], dtype=Type.i32)
-    dim_at_axis_tensor = ov_opset.gather(
-        shape_tensor, axis_i32, ov_opset.constant(0, dtype=Type.i32)
-    )
-
     if isinstance(indices_or_sections, OpenVINOKerasTensor):
         indices_or_sections = (
             indices_or_sections.output.get_node().get_data().tolist()
@@ -4369,27 +4363,24 @@ def split(x, indices_or_sections, axis=0):
         return result
 
     if isinstance(indices_or_sections, (list, tuple, np.ndarray)):
-        indices = list(indices_or_sections)
-        split_lengths = []
-        split_lengths.append(indices[0])
-        for i in range(1, len(indices)):
-            split_lengths.append(indices[i] - indices[i - 1])
-
-        last_index_tensor = ov_opset.constant(indices[-1], dtype=Type.i64)
-        remaining_length_tensor = ov_opset.subtract(
-            dim_at_axis_tensor, last_index_tensor
-        )
-
-        length_parts = []
-        length_parts.append(ov_opset.constant(split_lengths, dtype=Type.i64))
-        length_parts.append(remaining_length_tensor)
-        length_tensor = ov_opset.concat(length_parts, axis=0)
-
-        splits = ov_opset.variadic_split(x, axis_tensor, length_tensor)
-        result = []
-        for i in range(len(split_lengths) + 1):
-            result.append(OpenVINOKerasTensor(splits.output(i)))
-        return result
+        # Like `np.split`, slices handle negative and out-of-range indices.
+        indices = [int(i) for i in indices_or_sections]
+        starts = [0] + indices
+        stops = indices + [np.iinfo(np.int64).max]
+        step = ov_opset.constant([1], Type.i64)
+        axes = ov_opset.constant([axis], Type.i64)
+        return [
+            OpenVINOKerasTensor(
+                ov_opset.slice(
+                    x,
+                    ov_opset.constant([start], Type.i64),
+                    ov_opset.constant([stop], Type.i64),
+                    step,
+                    axes,
+                ).output(0)
+            )
+            for start, stop in zip(starts, stops)
+        ]
 
     raise TypeError(
         f"unsupported type of indices_or_sections: {type(indices_or_sections)}"
@@ -4540,11 +4531,16 @@ def take_along_axis(x, indices, axis=None):
     indices_broadcasted = ov_opset.broadcast(
         indices, indices_target_shape
     ).output(0)
+    # OpenVINO drops a `Slice` that feeds `GatherElements` directly, even when
+    # it slices another axis (openvinotoolkit/openvino#40797). A trailing
+    # dimension keeps the two apart.
+    last_axis = ov_opset.constant([-1], Type.i32).output(0)
     result = ov_opset.gather_elements(
-        x_broadcasted, indices_broadcasted, axis
+        ov_opset.unsqueeze(x_broadcasted, last_axis).output(0),
+        ov_opset.unsqueeze(indices_broadcasted, last_axis).output(0),
+        axis,
     ).output(0)
-
-    return OpenVINOKerasTensor(result)
+    return OpenVINOKerasTensor(ov_opset.squeeze(result, last_axis).output(0))
 
 
 def tan(x):
