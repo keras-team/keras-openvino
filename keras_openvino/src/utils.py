@@ -88,15 +88,6 @@ def align_operand_types(x1, x2, op_name, force_float=False):
     return x1, x2
 
 
-def ov_abs(x):
-    # Not ov_opset.abs: the CPU plugin can fold Abs of a computed constant to
-    # the signed value (openvinotoolkit/openvino#38388).
-    x_type = x.get_element_type()
-    if x_type == ov.Type.boolean or not x_type.is_signed():
-        return ov_opset.convert(x, x_type)
-    return ov_opset.maximum(x, ov_opset.negative(x))
-
-
 def promote_to_float(x):
     keras_dtype = ov_to_keras_type(x.get_element_type())
     float_dtype = dtypes.promote_to_float_dtype(keras_dtype)

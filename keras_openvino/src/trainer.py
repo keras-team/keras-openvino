@@ -10,7 +10,6 @@ from keras.src.backend.common import set_keras_mask
 from keras.src.trainers.data_adapters import data_adapter_utils
 from keras.src.trainers.epoch_iterator import EpochIterator
 from keras.src.trainers.trainer import BaseTrainer
-from keras.src.trainers.trainer import model_supports_jit
 from keras.src.utils import traceback_utils
 from keras.src.utils.python_utils import pythonify_logs
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
@@ -83,7 +82,7 @@ class Trainer(BaseTrainer):
 
     def test_step(self, data):
         x, y, sample_weight = data_adapter_utils.unpack_x_y_sample_weight(data)
-        if not model_supports_jit(self):
+        if not self._model_supports_jit():
             if self._call_has_training_arg:
                 y_pred = self(x, training=False)
             else:
@@ -105,7 +104,7 @@ class Trainer(BaseTrainer):
 
     def predict_step(self, data):
         x, _, _ = data_adapter_utils.unpack_x_y_sample_weight(data)
-        if not model_supports_jit(self):
+        if not self._model_supports_jit():
             if self._call_has_training_arg:
                 y_pred = self(x, training=False)
             else:
