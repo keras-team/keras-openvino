@@ -76,7 +76,8 @@ def _random_uniform(shape, minval, maxval, dtype, seed1, seed2):
     safe_seed1 = int(seed1) % 0x7FFFFFFF + 1
     safe_seed2 = int(seed2) % 0x7FFFFFFF + 1
     # The CPU plugin never writes the output of a `RandomUniform` with an empty
-    # shape, so draw one element and drop the axis.
+    # shape, so draw one element and drop the axis. See
+    # https://github.com/openvinotoolkit/openvino/issues/41660
     is_scalar = shape.get_partial_shape() == ov.PartialShape([0])
     if is_scalar:
         shape = ov_opset.constant([1], Type.i32).output(0)
