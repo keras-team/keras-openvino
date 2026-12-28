@@ -81,9 +81,9 @@ def align_operand_types(x1, x2, op_name, force_float=False):
     else:
         output_dtype = result_type(x1_type, x2_type)
     output_dtype = OPENVINO_DTYPES[output_dtype]
-    if x1_type != output_dtype:
+    if x1.element_type != output_dtype:
         x1 = ov_opset.convert(x1, output_dtype).output(0)
-    if x2_type != output_dtype:
+    if x2.element_type != output_dtype:
         x2 = ov_opset.convert(x2, output_dtype).output(0)
     return x1, x2
 

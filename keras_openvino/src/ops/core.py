@@ -965,6 +965,8 @@ def cast(x, dtype):
     dtype = standardize_dtype(dtype)
     ov_type = OPENVINO_DTYPES[dtype]
     x = get_ov_output(x)
+    if x.get_element_type() == ov_type:
+        return OpenVINOKerasTensor(x)
     node = x.get_node()
     half_types = (Type.bf16, Type.f16)
     if (
