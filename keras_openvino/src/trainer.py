@@ -2,6 +2,7 @@ import ml_dtypes
 import numpy as np
 import openvino as ov
 import openvino.opset16 as ov_opset
+from openvino.frontend import FrontEndManager
 
 from keras.src import callbacks as callbacks_module
 from keras.src import tree
@@ -225,6 +226,9 @@ class Trainer(BaseTrainer):
         ov_model = _fix_random_draws(
             ov.Model(results=results, parameters=parameters)
         )
+        # OpenVINO only exposes the pass that removes the transposes left around
+        # channels_last convolutions through its TFLite converter.
+        FrontEndManager().load_by_framework("tflite").normalize(ov_model)
         self.ov_compiled_model = ov.compile_model(
             ov_model,
             get_device(),
