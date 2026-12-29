@@ -6,7 +6,6 @@ import keras_openvino.src.ops.numpy as onp
 from keras.src.backend import config
 from keras.src.backend.common import result_type
 from keras.src.backend.common import standardize_data_format
-from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.backend_utils import (
     _get_output_shape_given_tf_padding,
 )
@@ -180,7 +179,7 @@ def gelu(x, approximate=True):
 
 def glu(x, axis=-1):
     x = get_ov_output(x)
-    canonicalize_axis(axis, len(x.shape))
+    canonicalize_axis(axis, len(x.get_partial_shape()))
     half_splits = onp.split(x, 2, axis=axis)
     x1 = get_ov_output(half_splits[0])
     x2 = get_ov_output(half_splits[1])
@@ -788,13 +787,8 @@ def one_hot(x, num_classes, axis=-1, dtype=None, sparse=False):
 
 def multi_hot(x, num_classes, axis=-1, dtype=None, sparse=False):
     reduction_axis = 1 if len(x.shape) > 1 else 0
-    if standardize_dtype(dtype) == "bool":
-        outputs = one_hot(x, num_classes, axis=axis, dtype=dtype, sparse=sparse)
-        result = ov_opset.reduce_logical_or(outputs, reduction_axis)
-    else:
-        outputs = one_hot(x, num_classes, axis=axis, dtype=dtype)
-        result = ov_opset.reduce_max(outputs, reduction_axis)
-    return OpenVINOKerasTensor(result.output(0))
+    outputs = one_hot(x, num_classes, axis=axis, dtype=dtype, sparse=sparse)
+    return onp.max(outputs, axis=reduction_axis)
 
 
 def categorical_crossentropy(target, output, from_logits=False, axis=-1):

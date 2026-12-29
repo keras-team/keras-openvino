@@ -17,6 +17,7 @@ from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.random import _random_normal
 from keras_openvino.src.utils import DTYPES_MAX
 from keras_openvino.src.utils import DTYPES_MIN
+from keras_openvino.src.utils import promote_to_float
 
 AFFINE_TRANSFORM_INTERPOLATIONS = {"nearest": 0, "bilinear": 1}
 AFFINE_TRANSFORM_FILL_MODES = {
@@ -60,36 +61,32 @@ def rgb_to_grayscale(images, data_format=None):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images.get_partial_shape()}"
         )
     channel_axis = -3 if data_format == "channels_first" else -1
-    if images.shape[channel_axis] not in (1, 3):
+    num_channels = images.get_partial_shape()[channel_axis]
+    if num_channels not in (1, 3):
         raise ValueError(
             "Invalid channel size: expected 3 (RGB) or 1 (Grayscale). "
-            f"Received input with shape: images.shape={images.shape}"
+            "Received input with shape: "
+            f"images.shape={images.get_partial_shape()}"
         )
+    if num_channels == 1:
+        return OpenVINOKerasTensor(images)
 
-    if images.shape[channel_axis] == 3:
-        original_type = images.get_element_type()
-        rgb_weights = ov_opset.constant(
-            [0.2989, 0.5870, 0.1140], dtype=original_type
-        ).output(0)
-        if data_format == "channels_first":
-            rgb_weights = ov_opset.unsqueeze(rgb_weights, axes=[-2, -1]).output(
-                0
-            )
-        grayscales = ov_opset.multiply(images, rgb_weights).output(0)
-        grayscales = ov_opset.reduce_sum(
-            grayscales, reduction_axes=[channel_axis]
-        ).output(0)
-        grayscales = ov_opset.unsqueeze(grayscales, axes=[channel_axis]).output(
-            0
-        )
-        if grayscales.get_element_type() != original_type:
-            # Type of grayscales may be changed after unsqueeze, so we need to
-            # convert it back to the original type.
-            grayscales = ov_opset.convert(grayscales, original_type).output(0)
-
+    original_type = images.get_element_type()
+    images = promote_to_float(images)
+    rgb_weights = ov_opset.constant(
+        [0.2989, 0.5870, 0.1140], dtype=images.get_element_type()
+    ).output(0)
+    if data_format == "channels_first":
+        rgb_weights = ov_opset.unsqueeze(rgb_weights, axes=[-2, -1]).output(0)
+    grayscales = ov_opset.multiply(images, rgb_weights).output(0)
+    grayscales = ov_opset.reduce_sum(
+        grayscales, reduction_axes=[channel_axis], keep_dims=True
+    ).output(0)
+    if grayscales.get_element_type() != original_type:
+        grayscales = ov_opset.convert(grayscales, original_type).output(0)
     return OpenVINOKerasTensor(grayscales)
 
 
@@ -99,11 +96,11 @@ def rgb_to_hsv(images, data_format=None):
     ov_type = images.get_element_type()
     data_format = standardize_data_format(data_format)
     channels_axis = -1 if data_format == "channels_last" else -3
-    if len(images.shape) not in (3, 4):
+    if len(images.get_partial_shape()) not in (3, 4):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images.get_partial_shape()}"
         )
     if not is_float_dtype(dtype):
         raise ValueError(
@@ -193,11 +190,11 @@ def hsv_to_rgb(images, data_format=None):
     ov_type = images.get_element_type()
     data_format = standardize_data_format(data_format)
     channels_axis = -1 if data_format == "channels_last" else -3
-    if len(images.shape) not in (3, 4):
+    if len(images.get_partial_shape()) not in (3, 4):
         raise ValueError(
             "Invalid images rank: expected rank 3 (single image) "
             "or rank 4 (batch of images). Received input with shape: "
-            f"images.shape={images.shape}"
+            f"images.shape={images.get_partial_shape()}"
         )
     if not is_float_dtype(dtype):
         raise ValueError(
@@ -2080,7 +2077,7 @@ def sobel_edges(images, data_format=None):
             images, ov_opset.constant([0, 3, 1, 2], Type.i32)
         ).output(0)
 
-    channels = images.shape[1]
+    channels = images.get_partial_shape()[1].get_length()
     elem_type = images.get_element_type()
 
     # Depthwise Sobel kernels in (groups, out_per_group, in_per_group, kH, kW)

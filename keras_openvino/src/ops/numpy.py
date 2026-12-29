@@ -1866,48 +1866,6 @@ def dot(x1, x2):
     return tensordot(x1, x2, axes=[[rank1 - 1], [rank2 - 2]])
 
 
-def dstack(xs):
-    if not isinstance(xs, (list, tuple)):
-        xs = (xs,)
-    elems = [convert_to_tensor(elem) for elem in xs]
-    element_type = elems[0].output.get_element_type()
-    elems = [get_ov_output(elem, element_type) for elem in elems]
-
-    processed_elems = []
-    for elem in elems:
-        shape = elem.get_partial_shape()
-        rank = shape.rank
-        shape_len = rank.get_length()
-        if shape_len == 0:
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(0, Type.i32)
-            ).output(0)
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(1, Type.i32)
-            ).output(0)
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(2, Type.i32)
-            ).output(0)
-        elif shape_len == 1:
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(0, Type.i32)
-            ).output(0)
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(2, Type.i32)
-            ).output(0)
-        elif shape_len == 2:
-            elem = ov_opset.unsqueeze(
-                elem, ov_opset.constant(2, Type.i32)
-            ).output(0)
-        processed_elems.append(elem)
-
-    for i in range(1, len(processed_elems)):
-        processed_elems[0], processed_elems[i] = _align_operand_types(
-            processed_elems[0], processed_elems[i], "dstack()"
-        )
-    return OpenVINOKerasTensor(ov_opset.concat(processed_elems, 2).output(0))
-
-
 def empty(shape, dtype=None):
     dtype = standardize_dtype(dtype) or config.floatx()
     ov_type = OPENVINO_DTYPES[dtype]
@@ -2239,15 +2197,7 @@ def hstack(xs):
     if not isinstance(xs, (list, tuple)):
         xs = (xs,)
     elems = [convert_to_tensor(elem) for elem in xs]
-    element_type = elems[0].output.get_element_type()
-    elems = [get_ov_output(elem, element_type) for elem in elems]
-    is_1d = elems and len(elems[0].get_partial_shape().to_shape()) == 1
-    axis = 0 if is_1d else 1
-    for i in range(1, len(elems)):
-        elems[0], elems[i] = _align_operand_types(
-            elems[0], elems[i], "hstack()"
-        )
-    return OpenVINOKerasTensor(ov_opset.concat(elems, axis).output(0))
+    return concatenate(elems, axis=0 if len(elems[0].shape) == 1 else 1)
 
 
 def hsplit(x, indices_or_sections):
