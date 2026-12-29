@@ -514,12 +514,21 @@ def irfft(x, fft_length=None):
     if ori_dtype == "float64":
         x = (cast(x[0], "float32"), cast(x[1], "float32"))
 
+    num_bins = x[0].shape[-1]
     complex_data = get_ov_output(ov_numpy.stack(x, axis=-1))
     rank = len(complex_data.get_partial_shape())
     axes = ov_opset.constant([rank - 2], Type.i32).output(0)
 
     if fft_length is not None:
         signal_size = ov_opset.constant([fft_length], Type.i32).output(0)
+        # Pad missing frequencies with zeros (OpenVINO limitation)
+        expected_bins = fft_length // 2 + 1
+        if num_bins is not None and num_bins < expected_bins:
+            pad_end = [0] * rank
+            pad_end[-2] = expected_bins - num_bins
+            complex_data = ov_opset.pad(
+                complex_data, [0] * rank, pad_end, "constant"
+            ).output(0)
         irdft = ov_opset.irdft(complex_data, axes, signal_size).output(0)
     else:
         irdft = ov_opset.irdft(complex_data, axes).output(0)

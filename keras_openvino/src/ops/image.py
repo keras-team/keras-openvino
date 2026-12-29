@@ -43,7 +43,8 @@ RESIZE_INTERPOLATIONS = {
     "nearest": "nearest",
 }
 # Handled via _ov_scale_and_translate, as ov_opset.interpolate has no lanczos
-# and clamps bicubic taps at the edges instead of renormalizing.
+# and clamps bicubic taps at the edges instead of renormalizing. Bilinear also
+# goes there with `antialias`, where ov_opset.interpolate differs.
 KERNEL_INTERPOLATIONS = {
     "bicubic": "cubic",
     "lanczos3": "lanczos3",
@@ -219,7 +220,7 @@ def hsv_to_rgb(images, data_format=None):
             )
 
         dh = ov_opset.multiply(
-            ov_opset.mod(hue, ov_opset.constant(1.0, dtype=ov_type)),
+            ov_opset.floor_mod(hue, ov_opset.constant(1.0, dtype=ov_type)),
             ov_opset.constant(6.0, dtype=ov_type),
         ).output(0)
         one_const = ov_opset.constant(1.0, dtype=ov_type).output(0)
@@ -428,7 +429,9 @@ def resize(
             fill_value,
         ).output(0)
 
-    if interpolation in KERNEL_INTERPOLATIONS:
+    if interpolation in KERNEL_INTERPOLATIONS or (
+        interpolation == "bilinear" and antialias
+    ):
         post_crop_shape = ov_opset.shape_of(images, Type.i32).output(0)
         src_h = ov_opset.convert(
             _gather_dim(post_crop_shape, height_axis_index), Type.f32
@@ -451,7 +454,7 @@ def resize(
             width_axis_index: target_width,
         }
         spatial_dims = [height_axis_index, width_axis_index]
-        kernel = _ov_kernels[KERNEL_INTERPOLATIONS[interpolation]]
+        kernel = _ov_kernels[KERNEL_INTERPOLATIONS.get(interpolation, "linear")]
         return _ov_scale_and_translate(
             images,
             output_shape_map,
@@ -477,7 +480,7 @@ def resize(
         Type.i64,
     }
     should_round_before_cast = False
-    if original_type == Type.u8 and interpolation != "nearest":
+    if original_type.is_integral() and interpolation != "nearest":
         images = ov_opset.convert(images, Type.f32).output(0)
         should_round_before_cast = True
     elif original_type not in supported_types:
@@ -486,14 +489,13 @@ def resize(
     interpolate_kwargs = {
         "mode": RESIZE_INTERPOLATIONS[interpolation],
         "shape_calculation_mode": "sizes",
-        "antialias": antialias,
         "axes": axes,
     }
     if interpolation == "nearest":
         interpolate_kwargs["coordinate_transformation_mode"] = (
             "tf_half_pixel_for_nn"
         )
-        interpolate_kwargs["nearest_mode"] = "simple"
+        interpolate_kwargs["nearest_mode"] = "floor"
     else:
         interpolate_kwargs["coordinate_transformation_mode"] = "half_pixel"
 
@@ -501,7 +503,9 @@ def resize(
 
     if should_round_before_cast:
         resized = ov_opset.round(resized, "half_to_even").output(0)
-        resized = ov_opset.clamp(resized, 0.0, 255.0).output(0)
+        resized = ov_opset.clamp(
+            resized, DTYPES_MIN[original_type], DTYPES_MAX[original_type]
+        ).output(0)
     if resized.get_element_type() != original_type:
         resized = ov_opset.convert(resized, original_type).output(0)
     return OpenVINOKerasTensor(resized)

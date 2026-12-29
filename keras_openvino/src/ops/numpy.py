@@ -15,6 +15,7 @@ from keras.src.backend.common import standardize_dtype
 from keras.src.backend.common.backend_utils import canonicalize_axis
 from keras.src.backend.common.backend_utils import normalize_shift_and_axis
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
+from keras_openvino.src.ops.core import cast
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.ops.core import make_constant
@@ -823,6 +824,8 @@ def _view_int_contract(x, new_ov_type, old_itemsize, new_itemsize):
 
 
 def average(x, axis=None, weights=None):
+    if weights is None:
+        return mean(x, axis=axis)
     x_keras = x
     weights_keras = weights
     x = get_ov_output(x)
@@ -1916,15 +1919,13 @@ def expand_dims(x, axis):
 
 
 def expm1(x):
-    x = get_ov_output(x)
-    x_type = x.get_element_type()
-    if x_type.is_integral():
-        ov_type = OPENVINO_DTYPES[config.floatx()]
-        x = ov_opset.convert(x, ov_type)
-    exp_x = ov_opset.exp(x).output(0)
-    const_one = ov_opset.constant(1, exp_x.get_element_type())
-    result = ov_opset.subtract(exp_x, const_one).output(0)
-    return OpenVINOKerasTensor(result)
+    x = promote_to_float(get_ov_output(x))
+    one = ov_opset.constant(1, x.get_element_type())
+    half = ov_opset.constant(0.5, x.get_element_type())
+    # `exp(x) - 1` loses all precision near 0.
+    tanh_half = ov_opset.tanh(ov_opset.multiply(x, half))
+    result = ov_opset.multiply(tanh_half, ov_opset.add(ov_opset.exp(x), one))
+    return OpenVINOKerasTensor(result.output(0))
 
 
 def flip(x, axis=None):
@@ -2622,6 +2623,11 @@ def linspace(
 
     start = ov_opset.convert(start, output_type).output(0)
     stop = ov_opset.convert(stop, output_type).output(0)
+    start_shape = ov_opset.shape_of(start)
+    start = ov_opset.broadcast(
+        start, ov_opset.shape_of(stop), broadcast_spec="BIDIRECTIONAL"
+    )
+    stop = ov_opset.broadcast(stop, start_shape, broadcast_spec="BIDIRECTIONAL")
 
     zero_i32 = ov_opset.constant(0, Type.i32).output(0)
     one_i32 = ov_opset.constant(1, Type.i32).output(0)
@@ -2720,17 +2726,17 @@ def log10(x):
 
 
 def log1p(x):
-    x = get_ov_output(x)
-    x_type = x.get_element_type()
-
-    if x_type.is_integral():
-        x_type = OPENVINO_DTYPES[config.floatx()]
-        x = ov_opset.convert(x, x_type)
-
-    one_const = ov_opset.constant(1, x_type).output(0)
-    added = ov_opset.add(x, one_const).output(0)
-    result = ov_opset.log(added).output(0)
-    return OpenVINOKerasTensor(result)
+    x = promote_to_float(get_ov_output(x))
+    one = ov_opset.constant(1, x.get_element_type())
+    half = ov_opset.constant(0.5, x.get_element_type())
+    added = ov_opset.add(x, one)
+    result = ov_opset.log(added)
+    # Near 0, add back what rounding `1 + x` lost.
+    lost = ov_opset.subtract(x, ov_opset.subtract(added, one))
+    corrected = ov_opset.add(result, ov_opset.divide(lost, added))
+    is_small = ov_opset.less(ov_opset.abs(x), half)
+    result = ov_opset.select(is_small, corrected, result)
+    return OpenVINOKerasTensor(result.output(0))
 
 
 def log2(x):
@@ -2761,8 +2767,12 @@ def logaddexp(x1, x2):
     max_val_node = ov_opset.maximum(x1, x2)
     max_val = max_val_node.output(0)
 
-    # Compute absolute difference
-    sub_node = ov_opset.subtract(x1, x2)
+    # Compute absolute difference, `inf - inf` being 0 here
+    sub_node = ov_opset.select(
+        ov_opset.equal(x1, x2),
+        ov_opset.constant(0, x1.get_element_type()),
+        ov_opset.subtract(x1, x2),
+    )
     abs_diff_node = ov_opset.abs(sub_node.output(0))
     abs_diff = abs_diff_node.output(0)
 
@@ -2846,29 +2856,16 @@ def logical_or(x1, x2):
 
 
 def logspace(start, stop, num=50, endpoint=True, base=10, dtype=None, axis=0):
+    dtype = dtype or config.floatx()
     linear_samples = linspace(
         start=start,
         stop=stop,
         num=num,
         endpoint=endpoint,
-        retstep=False,
-        dtype=dtype,
+        dtype=result_type(dtype, float),
         axis=axis,
     )
-
-    if dtype is None:
-        output_type = OPENVINO_DTYPES[config.floatx()]
-    else:
-        output_type = OPENVINO_DTYPES[dtype]
-
-    linear_output = get_ov_output(linear_samples)
-    base_tensor = get_ov_output(base)
-
-    base_tensor = ov_opset.convert(base_tensor, output_type).output(0)
-
-    result = ov_opset.power(base_tensor, linear_output).output(0)
-
-    return OpenVINOKerasTensor(result)
+    return cast(power(base, linear_samples), dtype)
 
 
 def _propagate_nan(result, x1, x2):

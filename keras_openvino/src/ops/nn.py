@@ -770,6 +770,8 @@ def one_hot(x, num_classes, axis=-1, dtype=None, sparse=False):
     if sparse:
         raise ValueError("`sparse=True` is not supported with openvino backend")
     x = get_ov_output(x)
+    if x.get_element_type() not in (Type.i32, Type.i64):
+        x = ov_opset.convert(x, Type.i32).output(0)
     if dtype is None:
         dtype = config.floatx()
     ov_dtype = OPENVINO_DTYPES[dtype]
