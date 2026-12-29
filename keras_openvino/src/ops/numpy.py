@@ -28,6 +28,7 @@ from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import align_operand_types as _align_operand_types
 from keras_openvino.src.utils import ov_to_keras_type
 from keras_openvino.src.utils import promote_to_float
+from keras_openvino.src.utils import safe_reduce
 
 
 def _promote_binary_op_types(x1, x2):
@@ -134,7 +135,9 @@ def mean(x, axis=None, keepdims=False):
     if axis_resolved is None:
         return OpenVINOKerasTensor(x_ov)
 
-    result = ov_opset.reduce_mean(x_resolved, axis_resolved, keepdims).output(0)
+    result = safe_reduce(
+        ov_opset.reduce_mean, x_resolved, axis_resolved, keepdims
+    )
 
     if was_axis_none and keepdims:
         result = _restore_reduced_rank(result, x_ov)
@@ -173,7 +176,7 @@ def _compute_extrema(x, operation, axis=None, keepdims=False, initial=None):
     was_axis_none = axis is None
     x, axis = _resolve_axis(x, axis)
 
-    result = reduction_op(x, axis, keepdims).output(0)
+    result = safe_reduce(reduction_op, x, axis, keepdims)
 
     if initial is not None:
         initial_tensor = ov_opset.constant(initial, x_type).output(0)
@@ -904,7 +907,7 @@ def average(x, axis=None, weights=None):
                 ).output(0)
 
         x, weights = _align_operand_types(x, weights, "multiply()")
-        x_weighted = ov_opset.multiply(x, weights)
+        x_weighted = ov_opset.multiply(x, weights).output(0)
 
         if isinstance(axis, tuple):
             axis = list(axis)
@@ -913,9 +916,9 @@ def average(x, axis=None, weights=None):
 
         axis_const = ov_opset.constant(axis, dtype=Type.i32).output(0)
 
-        sum_weighted = ov_opset.reduce_sum(
-            x_weighted, axis_const, False
-        ).output(0)
+        sum_weighted = safe_reduce(
+            ov_opset.reduce_sum, x_weighted, axis_const, False
+        )
         sum_weights = ov_opset.reduce_sum(weights, axis_const, False).output(0)
         result = ov_opset.divide(sum_weighted, sum_weights).output(0)
         return OpenVINOKerasTensor(result)
@@ -1391,7 +1394,7 @@ def count_nonzero(x, axis=None):
     x, axis = _resolve_axis(x, axis)
     if not axis:
         return OpenVINOKerasTensor(x)
-    return OpenVINOKerasTensor(ov_opset.reduce_sum(x, axis, False).output(0))
+    return OpenVINOKerasTensor(safe_reduce(ov_opset.reduce_sum, x, axis, False))
 
 
 def cross(x1, x2, axisa=-1, axisb=-1, axisc=-1, axis=None):
@@ -3438,7 +3441,7 @@ def nanprod(x, axis=None, keepdims=False):
     if axis is None:
         return OpenVINOKerasTensor(x)
 
-    result = ov_opset.reduce_prod(x, axis, keepdims).output(0)
+    result = safe_reduce(ov_opset.reduce_prod, x, axis, keepdims)
     return OpenVINOKerasTensor(result)
 
 
@@ -3669,7 +3672,7 @@ def nansum(x, axis=None, keepdims=False):
         return OpenVINOKerasTensor(x)
 
     x = _upcast_type_if_needed(x)
-    result = ov_opset.reduce_sum(x, axis, keepdims).output(0)
+    result = safe_reduce(ov_opset.reduce_sum, x, axis, keepdims)
 
     return OpenVINOKerasTensor(result)
 
@@ -3887,7 +3890,7 @@ def prod(x, axis=None, keepdims=False, dtype=None):
     if axis is None:
         return OpenVINOKerasTensor(x)
     # Compute the product
-    result = ov_opset.reduce_prod(x, axis, keepdims).output(0)
+    result = safe_reduce(ov_opset.reduce_prod, x, axis, keepdims)
     if was_axis_none and keepdims:
         result = _restore_reduced_rank(result, x_orig)
 
@@ -5287,7 +5290,7 @@ def sum(x, axis=None, keepdims=False):
     x, axis = _resolve_axis(x, axis)
     if axis is None:
         return OpenVINOKerasTensor(x)
-    summed_value = ov_opset.reduce_sum(x, axis, keepdims).output(0)
+    summed_value = safe_reduce(ov_opset.reduce_sum, x, axis, keepdims)
     if was_axis_none and keepdims:
         summed_value = _restore_reduced_rank(summed_value, x_orig)
     return OpenVINOKerasTensor(summed_value)

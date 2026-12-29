@@ -13,6 +13,7 @@ from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import ov_to_keras_type
 from keras_openvino.src.utils import promote_to_float
+from keras_openvino.src.utils import safe_reduce
 
 INT32_MAX = 2**31 - 1
 
@@ -338,7 +339,7 @@ def cdist(x, y):
     diff = ov_opset.subtract(x, y).output(0)
     sq = ov_opset.multiply(diff, diff).output(0)
     last_axis = ov_opset.constant(-1, Type.i32).output(0)
-    summed = ov_opset.reduce_sum(sq, last_axis, False).output(0)
+    summed = safe_reduce(ov_opset.reduce_sum, sq, last_axis, False)
     result = ov_opset.sqrt(summed).output(0)
     return OpenVINOKerasTensor(result)
 

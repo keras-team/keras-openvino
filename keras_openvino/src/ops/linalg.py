@@ -15,6 +15,7 @@ from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.ops.core import convert_to_tensor
 from keras_openvino.src.ops.core import get_ov_output
 from keras_openvino.src.utils import promote_to_float
+from keras_openvino.src.utils import safe_reduce
 
 
 def cholesky(a, upper=False):
@@ -1047,23 +1048,23 @@ def norm(x, ord=None, axis=None, keepdims=False):
         if ord is None or ord == 2:
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
-            norm_result = ov_opset.reduce_l2(x_ov, axis_const, keepdims).output(
-                0
+            norm_result = safe_reduce(
+                ov_opset.reduce_l2, x_ov, axis_const, keepdims
             )
         elif ord == float("inf"):
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
             x_abs = ov_opset.abs(x_ov).output(0)
-            norm_result = ov_opset.reduce_max(
-                x_abs, axis_const, keepdims
-            ).output(0)
+            norm_result = safe_reduce(
+                ov_opset.reduce_max, x_abs, axis_const, keepdims
+            )
         elif ord == float("-inf"):
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
             x_abs = ov_opset.abs(x_ov).output(0)
-            norm_result = ov_opset.reduce_min(
-                x_abs, axis_const, keepdims
-            ).output(0)
+            norm_result = safe_reduce(
+                ov_opset.reduce_min, x_abs, axis_const, keepdims
+            )
         elif ord == 0:
             # Count non-zero elements
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
@@ -1071,14 +1072,14 @@ def norm(x, ord=None, axis=None, keepdims=False):
             zero = ov_opset.constant(0.0, Type.f32).output(0)
             not_equal = ov_opset.not_equal(x_ov, zero).output(0)
             not_equal_float = ov_opset.convert(not_equal, Type.f32).output(0)
-            norm_result = ov_opset.reduce_sum(
-                not_equal_float, axis_const, keepdims
-            ).output(0)
+            norm_result = safe_reduce(
+                ov_opset.reduce_sum, not_equal_float, axis_const, keepdims
+            )
         elif ord == 1:
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
-            norm_result = ov_opset.reduce_l1(x_ov, axis_const, keepdims).output(
-                0
+            norm_result = safe_reduce(
+                ov_opset.reduce_l1, x_ov, axis_const, keepdims
             )
         elif isinstance(ord, str):
             raise ValueError(
@@ -1092,7 +1093,9 @@ def norm(x, ord=None, axis=None, keepdims=False):
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
             x_abs = ov_opset.abs(x_ov).output(0)
             x_pow = ov_opset.power(x_abs, ord_ov).output(0)
-            sum_pow = ov_opset.reduce_sum(x_pow, axis_const, keepdims).output(0)
+            sum_pow = safe_reduce(
+                ov_opset.reduce_sum, x_pow, axis_const, keepdims
+            )
             one = convert_to_tensor(1.0, dtype=dtype)
             one_ov = get_ov_output(one)
             inv_ord = ov_opset.divide(one_ov, ord_ov).output(0)
@@ -1108,7 +1111,9 @@ def norm(x, ord=None, axis=None, keepdims=False):
             x_sq = ov_opset.multiply(x_ov, x_ov).output(0)
             axis_for_const = list(axis) if isinstance(axis, tuple) else axis
             axis_const = ov_opset.constant(axis_for_const, Type.i32).output(0)
-            sum_sq = ov_opset.reduce_sum(x_sq, axis_const, keepdims).output(0)
+            sum_sq = safe_reduce(
+                ov_opset.reduce_sum, x_sq, axis_const, keepdims
+            )
             norm_result = ov_opset.sqrt(sum_sq).output(0)
         elif ord == 1:
             # Maximum absolute column sum
@@ -1118,12 +1123,12 @@ def norm(x, ord=None, axis=None, keepdims=False):
             col_axis_const = ov_opset.constant(col_axis, Type.i32).output(0)
 
             x_abs = ov_opset.abs(x_ov).output(0)
-            col_sum = ov_opset.reduce_sum(
-                x_abs, row_axis_const, keep_dims=keepdims
-            ).output(0)
-            norm_result = ov_opset.reduce_max(
-                col_sum, col_axis_const, keep_dims=keepdims
-            ).output(0)
+            col_sum = safe_reduce(
+                ov_opset.reduce_sum, x_abs, row_axis_const, keepdims
+            )
+            norm_result = safe_reduce(
+                ov_opset.reduce_max, col_sum, col_axis_const, keepdims
+            )
         elif ord == -1:
             # Minimum absolute column sum
             if not keepdims and col_axis > row_axis:
@@ -1132,12 +1137,12 @@ def norm(x, ord=None, axis=None, keepdims=False):
             col_axis_const = ov_opset.constant(col_axis, Type.i32).output(0)
 
             x_abs = ov_opset.abs(x_ov).output(0)
-            col_sum = ov_opset.reduce_sum(
-                x_abs, row_axis_const, keep_dims=keepdims
-            ).output(0)
-            norm_result = ov_opset.reduce_min(
-                col_sum, col_axis_const, keep_dims=keepdims
-            ).output(0)
+            col_sum = safe_reduce(
+                ov_opset.reduce_sum, x_abs, row_axis_const, keepdims
+            )
+            norm_result = safe_reduce(
+                ov_opset.reduce_min, col_sum, col_axis_const, keepdims
+            )
         elif ord == float("inf"):
             # Maximum absolute row sum
             if not keepdims and row_axis > col_axis:
@@ -1146,12 +1151,12 @@ def norm(x, ord=None, axis=None, keepdims=False):
             row_axis_const = ov_opset.constant(row_axis, Type.i32).output(0)
 
             x_abs = ov_opset.abs(x_ov).output(0)
-            row_sum = ov_opset.reduce_sum(
-                x_abs, col_axis_const, keep_dims=keepdims
-            ).output(0)
-            norm_result = ov_opset.reduce_max(
-                row_sum, row_axis_const, keep_dims=keepdims
-            ).output(0)
+            row_sum = safe_reduce(
+                ov_opset.reduce_sum, x_abs, col_axis_const, keepdims
+            )
+            norm_result = safe_reduce(
+                ov_opset.reduce_max, row_sum, row_axis_const, keepdims
+            )
         elif ord == float("-inf"):
             # Minimum absolute row sum
             if not keepdims and row_axis > col_axis:
@@ -1160,12 +1165,12 @@ def norm(x, ord=None, axis=None, keepdims=False):
             row_axis_const = ov_opset.constant(row_axis, Type.i32).output(0)
 
             x_abs = ov_opset.abs(x_ov).output(0)
-            row_sum = ov_opset.reduce_sum(
-                x_abs, col_axis_const, keep_dims=keepdims
-            ).output(0)
-            norm_result = ov_opset.reduce_min(
-                row_sum, row_axis_const, keep_dims=keepdims
-            ).output(0)
+            row_sum = safe_reduce(
+                ov_opset.reduce_sum, x_abs, col_axis_const, keepdims
+            )
+            norm_result = safe_reduce(
+                ov_opset.reduce_min, row_sum, row_axis_const, keepdims
+            )
         elif ord in ("nuc", 2, -2):
             perm = [i for i in range(ndim) if i not in (row_axis, col_axis)]
             perm += [row_axis, col_axis]
