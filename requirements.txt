@@ -1,10 +1,10 @@
 # OpenVino
-openvino
+openvino==2026.5.1
 
 # Testing
-pytest
-pytest-xdist
+pytest==9.2.0
+pytest-xdist==3.9.0
 
 # Linting
-pre-commit
+pre-commit==4.7.0
 ruff
