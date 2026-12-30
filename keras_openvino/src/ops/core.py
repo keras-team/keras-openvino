@@ -45,8 +45,18 @@ def _is_bool_mask(index):
 
 def true_divide_output(x1, x2):
     div = ov_opset.divide(x1, x2)
+    source, divisor = x1.get_node(), x2.get_node()
+    while source.get_input_size():
+        source = source.input_value(0).get_node()
+    while divisor.get_input_size() == 1:
+        divisor = divisor.input_value(0).get_node()
     # Keep x / c exact instead of x * (1 / c), like other backends.
-    div.get_rt_info()["nonconvertable_divide_0"] = True
+    # Skip c / x: https://github.com/openvinotoolkit/openvino/issues/41704
+    if (
+        divisor.get_type_name() == "Constant"
+        or source.get_type_name() != "Constant"
+    ):
+        div.get_rt_info()["nonconvertable_divide_0"] = True
     return div.output(0)
 
 
