@@ -10,9 +10,12 @@ from keras_openvino.src.ops import numpy as ov_numpy
 from keras_openvino.src.ops.core import OpenVINOKerasTensor
 from keras_openvino.src.ops.core import cast
 from keras_openvino.src.ops.core import get_ov_output
+from keras_openvino.src.ops.core import shape
+from keras_openvino.src.ops.core import shape_to_ov_output
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import ov_to_keras_type
 from keras_openvino.src.utils import promote_to_float
+from keras_openvino.src.utils import safe_reduce
 
 INT32_MAX = 2**31 - 1
 
@@ -346,7 +349,7 @@ def cdist(x, y):
     diff = ov_opset.subtract(x, y).output(0)
     sq = ov_opset.multiply(diff, diff).output(0)
     last_axis = ov_opset.constant(-1, Type.i32).output(0)
-    summed = ov_opset.reduce_sum(sq, last_axis, False).output(0)
+    summed = safe_reduce(ov_opset.reduce_sum, sq, last_axis, False)
     result = ov_opset.sqrt(summed).output(0)
     return OpenVINOKerasTensor(result)
 
@@ -479,14 +482,14 @@ def rfft(x, fft_length=None):
     x = cast(x, "float32") if x.dtype == "float64" else x
 
     x_node = get_ov_output(x)
-    rank = len(x_node.shape)
+    rank = len(x.shape)
     axes = ov_opset.constant([rank - 1], Type.i32).output(0)
 
     if fft_length is not None:
         signal_size = ov_opset.constant([fft_length], Type.i32).output(0)
         # Pad input if signal_size > input_size (OpenVINO limitation)
-        last_dim = x_node.shape[-1]
-        if isinstance(last_dim, int) and last_dim < fft_length:
+        last_dim = x.shape[-1]
+        if last_dim is not None and last_dim < fft_length:
             pad_begin = [0] * rank
             pad_end = [0] * rank
             pad_end[-1] = fft_length - last_dim
@@ -519,12 +522,21 @@ def irfft(x, fft_length=None):
     if ori_dtype == "float64":
         x = (cast(x[0], "float32"), cast(x[1], "float32"))
 
+    num_bins = x[0].shape[-1]
     complex_data = get_ov_output(ov_numpy.stack(x, axis=-1))
-    rank = len(complex_data.shape)
+    rank = len(complex_data.get_partial_shape())
     axes = ov_opset.constant([rank - 2], Type.i32).output(0)
 
     if fft_length is not None:
         signal_size = ov_opset.constant([fft_length], Type.i32).output(0)
+        # Pad missing frequencies with zeros (OpenVINO limitation)
+        expected_bins = fft_length // 2 + 1
+        if num_bins is not None and num_bins < expected_bins:
+            pad_end = [0] * rank
+            pad_end[-2] = expected_bins - num_bins
+            complex_data = ov_opset.pad(
+                complex_data, [0] * rank, pad_end, "constant"
+            ).output(0)
         irdft = ov_opset.irdft(complex_data, axes, signal_size).output(0)
     else:
         irdft = ov_opset.irdft(complex_data, axes).output(0)
@@ -557,21 +569,18 @@ def stft(
             )
 
     ori_dtype = x.dtype
+    ori_shape = shape(x)
+    num_dims = len(ori_shape)
     x = get_ov_output(x)
 
-    ori_shape = x.shape
-    num_dims = len(ori_shape)
-
     if num_dims > 2:
-        flatten_shape = ov_opset.constant([-1, ori_shape[-1]], Type.i32).output(
-            0
-        )
+        flatten_shape = shape_to_ov_output([-1, ori_shape[-1]])
         x = ov_opset.reshape(x, flatten_shape, False).output(0)
 
     if center:
         # pad x with reflect mode
-        pad_begin = [0] * len(x.shape)
-        pad_end = [0] * len(x.shape)
+        pad_begin = [0] * len(x.get_partial_shape())
+        pad_end = [0] * len(x.get_partial_shape())
         pad_begin[-1] = fft_length // 2
         pad_end[-1] = fft_length // 2
         pad_begin_node = ov_opset.constant(pad_begin, Type.i32).output(0)
@@ -622,7 +631,7 @@ def stft(
 
     if num_dims > 2:
         target_shape = list(ori_shape[:-1]) + [-1, fft_length // 2 + 1]
-        target_shape_node = ov_opset.constant(target_shape, Type.i32).output(0)
+        target_shape_node = shape_to_ov_output(target_shape)
         out_real = ov_opset.reshape(out_real, target_shape_node, False).output(
             0
         )

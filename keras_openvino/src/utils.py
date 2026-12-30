@@ -96,6 +96,18 @@ def promote_to_float(x):
     return x
 
 
+def safe_reduce(reduce_op, x, axis, keepdims):
+    # https://github.com/openvinotoolkit/openvino/issues/40681
+    if x.get_partial_shape().rank == 3:
+        if x.get_element_type().is_integral():
+            zero = ov_opset.constant(0, x.get_element_type())
+            result = reduce_op(x, axis, keepdims)
+            return ov_opset.bitwise_or(result, zero).output(0)
+        if not keepdims:
+            return ov_opset.squeeze(reduce_op(x, axis, True), axis).output(0)
+    return reduce_op(x, axis, keepdims).output(0)
+
+
 def get_device():
     return "CPU"
 
