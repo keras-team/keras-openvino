@@ -18,6 +18,7 @@ from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.utils import OPENVINO_DTYPES
 from keras_openvino.src.utils import get_device
 from keras_openvino.src.utils import get_inference_precision
+from keras_openvino.src.utils import get_weights_key
 
 
 def _fix_random_draws(model):
@@ -54,6 +55,8 @@ class Trainer(BaseTrainer):
         self.predict_function = None
         self.ov_compiled_model = None
         self.ov_device = None
+        self.ov_input_specs = None
+        self.ov_weights_key = None
         self.struct_params = None
         self.struct_outputs = None
 
@@ -173,22 +176,23 @@ class Trainer(BaseTrainer):
             raise ValueError(f"Unknown type of input data {type(data)}")
         return parametrize_data
 
-    def _get_data_shapes(self, data):
-        shapes = []
+    def _get_data_specs(self, data):
+        specs = []
         for x in tree.flatten(data):
             if isinstance(x, np.ndarray):
                 shape = (-1,) + x.shape[1:] if x.ndim > 0 else x.shape
-                shapes.append(shape)
+                specs.append((shape, x.dtype))
             else:
-                shapes.append(None)
-        return shapes
+                specs.append(None)
+        return specs
 
     def _get_compiled_model(self, data):
-        current_shapes = self._get_data_shapes(data)
+        current_specs = self._get_data_specs(data)
         if (
             self.ov_compiled_model is not None
             and get_device() == self.ov_device
-            and getattr(self, "ov_input_shapes", None) == current_shapes
+            and self.ov_input_specs == current_specs
+            and self.ov_weights_key == get_weights_key(self)
         ):
             return self.ov_compiled_model
 
@@ -235,7 +239,8 @@ class Trainer(BaseTrainer):
             {"INFERENCE_PRECISION_HINT": get_inference_precision(self)},
         )
         self.ov_device = get_device()
-        self.ov_input_shapes = current_shapes
+        self.ov_input_specs = current_specs
+        self.ov_weights_key = get_weights_key(self)
         return self.ov_compiled_model
 
     def make_predict_function(self, force=False):

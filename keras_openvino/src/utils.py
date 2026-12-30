@@ -100,6 +100,13 @@ def get_device():
     return "CPU"
 
 
+def get_weights_key(model):
+    # Compiled models hold the weights as constants. Assigning a weight gives
+    # it a new node, and node ids are never reused.
+    outputs = [w.value.output for w in model.weights]
+    return tuple((o.get_node().get_instance_id(), o.index) for o in outputs)
+
+
 def get_inference_precision(model):
     # Without a hint, CPUs with native bf16 run f32 models in bf16.
     return {"bfloat16": "bf16", "float16": "f16"}.get(

@@ -7,6 +7,7 @@ from keras.src import tree
 from keras_openvino.src.ops.core import convert_to_numpy
 from keras_openvino.src.utils import get_device
 from keras_openvino.src.utils import get_inference_precision
+from keras_openvino.src.utils import get_weights_key
 
 
 def _input_signature(inputs):
@@ -55,8 +56,8 @@ def make_generate_function(model, generate_step, static_argnames=()):
 
     Arguments named in `static_argnames`, and arguments that are `None`, are
     baked into the graph as constants. Every other argument is traced as a
-    model input. The compiled model is reused while the input shapes and the
-    constants stay the same.
+    model input. The compiled model is reused while the input shapes, the
+    constants and the weights stay the same.
     """
     if model.run_eagerly:
         return generate_step
@@ -87,6 +88,7 @@ def make_generate_function(model, generate_step, static_argnames=()):
             tuple(inputs),
             _input_signature(inputs),
             tuple(static.items()),
+            get_weights_key(model),
         )
         if cache.get("key") != key:
             cache["compiled"], cache["outputs"] = _compile(
