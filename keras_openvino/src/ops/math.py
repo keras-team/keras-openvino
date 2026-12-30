@@ -209,28 +209,36 @@ def top_k(x, k, sorted=True, is_stable=True):
     is_nan = ov_opset.convert(is_nan, Type.i32).output(0)
     # The first k nans, then the top k with nan keyed as inf. Keeping the nans
     # from the first and the rest from the second leaves at least k entries.
-    first_nans = ov_opset.topk(
-        is_nan, k_tensor, axis, "max", "value", stable=True
-    ).output(1)
-    window = ov_opset.topk(
-        key, k_tensor, axis, "max", "value", stable=True
-    ).output(1)
+    first_nans = _first_ones(is_nan, k_tensor)
+    if is_stable:
+        # Stable TopK is many times slower over the last axis.
+        last = rank.get_length() - 1
+        key = ov_opset.transpose(key, [last, *range(last)])
+        window = ov_opset.topk(
+            key, k_tensor, 0, "max", "value", stable=True
+        ).output(1)
+        window = ov_opset.transpose(window, [*range(1, last + 1), 0])
+    else:
+        window = ov_opset.topk(key, k_tensor, axis, "max", "value").output(1)
     candidates = ov_opset.concat([first_nans, window], axis)
     keep = ov_opset.equal(
         _take_last_axis(is_nan, candidates),
         ov_opset.constant([1] * k + [0] * k, Type.i32),
     )
-    order = ov_opset.topk(
-        ov_opset.convert(keep, Type.i32),
-        k_tensor,
-        axis,
-        "max",
-        "value",
-        stable=True,
-    ).output(1)
+    order = _first_ones(ov_opset.convert(keep, Type.i32), k_tensor)
     indices = _take_last_axis(candidates, order)
     values = _take_last_axis(x, indices)
     return OpenVINOKerasTensor(values), OpenVINOKerasTensor(indices)
+
+
+def _first_ones(mask, k):
+    # Distinct keys keep the order without a slow stable TopK.
+    length = ov_opset.gather(ov_opset.shape_of(mask, Type.i32), [-1], 0)
+    positions = ov_opset.range(
+        0, ov_opset.squeeze(length, [0]), 1, output_type=Type.i32
+    )
+    keys = ov_opset.subtract(ov_opset.multiply(mask, length), positions)
+    return ov_opset.topk(keys, k, -1, "max", "value").output(1)
 
 
 def _take_last_axis(data, indices):

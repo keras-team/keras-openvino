@@ -512,78 +512,45 @@ def arctanh(x):
     return OpenVINOKerasTensor(ov_opset.atanh(x).output(0))
 
 
-def argmax(x, axis=None, keepdims=False):
+def _arg_extremum(x, mode, axis, keepdims):
     x = get_ov_output(x)
-    x_shape = x.get_partial_shape()
-    rank = x_shape.rank.get_length()
+    rank = x.get_partial_shape().rank.get_length()
     if rank == 0:
         return OpenVINOKerasTensor(
             ov_opset.constant([0], _intx_type()).output(0)
         )
     if axis is None:
-        flatten_shape = ov_opset.constant(
-            [-1] + [1] * (rank - 1), Type.i32
-        ).output(0)
-        x = ov_opset.reshape(x, flatten_shape, False).output(0)
+        x = ov_opset.reshape(x, [-1], False).output(0)
         topk_axis = 0
-    elif axis < 0:
-        topk_axis = rank + axis
+        kept_axes = list(range(rank))
     else:
-        topk_axis = axis
-    k = ov_opset.constant(1, Type.i32).output(0)
-    topk_outputs = ov_opset.topk(
+        topk_axis = canonicalize_axis(axis, rank)
+        kept_axes = [topk_axis]
+        if rank > 1 and topk_axis == rank - 1:
+            # Stable TopK is many times slower over the last axis.
+            x = ov_opset.transpose(x, [topk_axis, *range(topk_axis)]).output(0)
+            topk_axis = 0
+    indices = ov_opset.topk(
         x,
-        k=k,
+        k=ov_opset.constant(1, Type.i32),
         axis=topk_axis,
-        mode="max",
+        mode=mode,
         sort="value",
         stable=True,
         index_element_type=_intx_type(),
-    )
-    topk_indices = topk_outputs.output(1)
-    if not keepdims:
-        if axis is None:
-            topk_indices = ov_opset.squeeze(topk_indices).output(0)
-        else:
-            topk_indices = ov_opset.squeeze(topk_indices, [topk_axis]).output(0)
-    return OpenVINOKerasTensor(topk_indices)
+    ).output(1)
+    indices = ov_opset.squeeze(indices, [topk_axis]).output(0)
+    if keepdims:
+        indices = ov_opset.unsqueeze(indices, kept_axes).output(0)
+    return OpenVINOKerasTensor(indices)
+
+
+def argmax(x, axis=None, keepdims=False):
+    return _arg_extremum(x, "max", axis, keepdims)
 
 
 def argmin(x, axis=None, keepdims=False):
-    x = get_ov_output(x)
-    x_shape = x.get_partial_shape()
-    rank = x_shape.rank.get_length()
-    if rank == 0:
-        return OpenVINOKerasTensor(
-            ov_opset.constant([0], _intx_type()).output(0)
-        )
-    if axis is None:
-        flatten_shape = ov_opset.constant(
-            [-1] + [1] * (rank - 1), Type.i32
-        ).output(0)
-        x = ov_opset.reshape(x, flatten_shape, False).output(0)
-        topk_axis = 0
-    elif axis < 0:
-        topk_axis = rank + axis
-    else:
-        topk_axis = axis
-    k = ov_opset.constant(1, Type.i32).output(0)
-    topk_outputs = ov_opset.topk(
-        x,
-        k=k,
-        axis=topk_axis,
-        mode="min",
-        sort="value",
-        stable=True,
-        index_element_type=_intx_type(),
-    )
-    topk_indices = topk_outputs.output(1)
-    if not keepdims:
-        if axis is None:
-            topk_indices = ov_opset.squeeze(topk_indices).output(0)
-        else:
-            topk_indices = ov_opset.squeeze(topk_indices, [topk_axis]).output(0)
-    return OpenVINOKerasTensor(topk_indices)
+    return _arg_extremum(x, "min", axis, keepdims)
 
 
 def argsort(x, axis=-1):

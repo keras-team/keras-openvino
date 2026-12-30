@@ -965,6 +965,8 @@ def cast(x, dtype):
     dtype = standardize_dtype(dtype)
     ov_type = OPENVINO_DTYPES[dtype]
     x = get_ov_output(x)
+    if x.get_element_type() == ov_type:
+        return OpenVINOKerasTensor(x)
     node = x.get_node()
     half_types = (Type.bf16, Type.f16)
     if (
@@ -1104,15 +1106,6 @@ def compute_output_spec(fn, *args, **kwargs):
 
 def map(f, xs):
     xs_flat = [get_ov_output(convert_to_tensor(x)) for x in tree.flatten(xs)]
-    if not xs_flat or xs_flat[0].get_partial_shape()[0].is_static:
-
-        def g(_, x):
-            return (), f(x)
-
-        _, ys = scan(g, (), xs)
-        return ys
-
-    # The leading dim is unknown, so loop over it instead of unrolling.
     boundary_id = ov_opset.constant(0, Type.i32).get_instance_id()
     params = []
     for x in xs_flat:

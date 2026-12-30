@@ -991,20 +991,17 @@ def batch_normalization(
     if axis < 0:
         axis += x_rank
     if axis != 1:
-        perm_vector = list(range(0, x_rank))
-        perm_vector[1] = axis
-        perm_vector[axis] = 1
-        perm_vector = ov_opset.constant(perm_vector, Type.i32).output(0)
-        x = ov_opset.transpose(x, perm_vector).output(0)
+        # Keep the other axes in order so this can cancel with the transposes
+        # around a convolution.
+        perm = list(range(x_rank))
+        perm.insert(1, perm.pop(axis))
+        x = ov_opset.transpose(x, perm).output(0)
     batch_norm = ov_opset.batch_norm_inference(
         x, scale, offset, mean, variance, epsilon
     ).output(0)
     if axis != 1:
-        perm_vector = list(range(0, x_rank))
-        perm_vector[1] = axis
-        perm_vector[axis] = 1
-        perm_vector = ov_opset.constant(perm_vector, Type.i32).output(0)
-        batch_norm = ov_opset.transpose(batch_norm, perm_vector).output(0)
+        inverse_perm = [perm.index(i) for i in range(x_rank)]
+        batch_norm = ov_opset.transpose(batch_norm, inverse_perm).output(0)
     return OpenVINOKerasTensor(batch_norm)
 
 
