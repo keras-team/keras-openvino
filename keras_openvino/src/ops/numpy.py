@@ -150,6 +150,18 @@ def max(x, axis=None, keepdims=False, initial=None):
     return _compute_extrema(x, "max", axis, keepdims, initial)
 
 
+def _propagate_nan_reduction(result, x, axis, keepdims):
+    # ReduceMax and ReduceMin skip NaN, but NumPy returns NaN for any slice
+    # that has one.
+    has_nan = ov_opset.reduce_logical_or(
+        ov_opset.not_equal(x, x), axis, keepdims
+    )
+    nan = ov_opset.convert(
+        ov_opset.constant(np.nan, Type.f32), x.get_element_type()
+    )
+    return ov_opset.select(has_nan, nan, result).output(0)
+
+
 def _compute_extrema(x, operation, axis=None, keepdims=False, initial=None):
     if operation == "min":
         reduction_op = ov_opset.reduce_min
@@ -182,6 +194,9 @@ def _compute_extrema(x, operation, axis=None, keepdims=False, initial=None):
     if initial is not None:
         initial_tensor = ov_opset.constant(initial, x_type).output(0)
         result = elementwise_op(result, initial_tensor).output(0)
+
+    if x_type.is_real():
+        result = _propagate_nan_reduction(result, x, axis, keepdims)
 
     if was_axis_none and keepdims:
         result = _restore_reduced_rank(result, x_for_rank)
@@ -3823,6 +3838,10 @@ def ptp(x, axis=None, keepdims=False):
     min_val = ov_opset.reduce_min(x_resolved, resolved_axis, keepdims)
 
     result = ov_opset.subtract(max_val, min_val).output(0)
+    if x_resolved.get_element_type().is_real():
+        result = _propagate_nan_reduction(
+            result, x_resolved, resolved_axis, keepdims
+        )
     if was_axis_none and keepdims:
         result = _restore_reduced_rank(result, x)
     return OpenVINOKerasTensor(result)
