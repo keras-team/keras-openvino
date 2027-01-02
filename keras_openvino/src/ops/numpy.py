@@ -4720,11 +4720,10 @@ def tril(x, k=0):
     M = ov_opset.squeeze(ov_opset.gather(shape, minus2, zero_const), zero_const)
     N = ov_opset.squeeze(ov_opset.gather(shape, minus1, zero_const), zero_const)
     tri_mask = tri(M, N, k=k, dtype="bool").output
-    mask = ov_opset.convert(tri_mask, ov_type)
-    if ov_type == Type.boolean:
-        out = ov_opset.logical_and(x, mask)
-    else:
-        out = ov_opset.multiply(x, mask)
+    # Select rather than multiply by the mask, since `inf * 0` and `nan * 0`
+    # are NaN and a negative value times 0 is -0.0.
+    zero = ov_opset.convert(zero_const, ov_type)
+    out = ov_opset.select(tri_mask, x, zero)
     return OpenVINOKerasTensor(out.output(0))
 
 
@@ -4738,16 +4737,8 @@ def triu(x, k=0):
     M = ov_opset.squeeze(ov_opset.gather(shape, minus2, zero_const), zero_const)
     N = ov_opset.squeeze(ov_opset.gather(shape, minus1, zero_const), zero_const)
     tri_mask = tri(M, N, k=k - 1, dtype="bool").output
-    if ov_type == Type.boolean:
-        mask = ov_opset.logical_not(tri_mask)
-    else:
-        const_one = ov_opset.constant(1, ov_type)
-        converted_mask = ov_opset.convert(tri_mask, ov_type)
-        mask = ov_opset.subtract(const_one, converted_mask)
-    if ov_type == Type.boolean:
-        out = ov_opset.logical_and(x, mask)
-    else:
-        out = ov_opset.multiply(x, mask)
+    zero = ov_opset.convert(zero_const, ov_type)
+    out = ov_opset.select(tri_mask, zero, x)
     return OpenVINOKerasTensor(out.output(0))
 
 
