@@ -3001,6 +3001,13 @@ def median(x, axis=None, keepdims=False):
     # Remove the gathered dimension (squeeze)
     median_result = ov_opset.squeeze(median_result, [axis]).output(0)
 
+    # TopK does not order NaN as NumPy does, which returns NaN for any slice
+    # that has one.
+    if x.get_element_type().is_real():
+        median_result = _propagate_nan_reduction(
+            median_result, x, ov_opset.constant([axis], Type.i32), False
+        )
+
     # Handle keepdims
     if keepdims:
         if flattened_all:
@@ -3945,6 +3952,19 @@ def quantile(x, q, axis=None, method="linear", keepdims=False):
             ).output(0),
             ov_opset.multiply(_gather(interp_lo_idx), frac).output(0),
         ).output(0)
+
+    # Sort does not order NaN as NumPy does, which returns NaN for any slice
+    # that has one.
+    if compute_ov_type.is_real():
+        has_nan = ov_opset.reduce_logical_or(
+            ov_opset.not_equal(y, y), last_ax, False
+        ).output(0)
+        if q_rank > 0:
+            has_nan = ov_opset.unsqueeze(has_nan, last_ax).output(0)
+        nan = ov_opset.convert(
+            ov_opset.constant(np.nan, Type.f32), compute_ov_type
+        )
+        gathered = ov_opset.select(has_nan, nan, gathered).output(0)
 
     # keepdims: insert size-1 dims before rotating q to front
     if keepdims:
